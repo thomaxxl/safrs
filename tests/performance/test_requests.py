@@ -186,9 +186,9 @@ def test_include_budget(harness: Harness, observe: Any, limit: int, include: str
     fanout = min(CHILDREN, limit) + (min(LABELS, limit) if include == "children,labels" else 0)
     assert len(included) == limit * fanout
     for sample in result.samples:
-        budget = 2 + 3 * limit if include == "dynamic_children" else 2
+        budget = 2 + 2 * limit if include == "dynamic_children" else 2
         assert sample.sql_count <= budget
-        assert sample.count_queries <= (1 + 2 * limit if include == "dynamic_children" else 1)
+        assert sample.count_queries <= (1 + limit if include == "dynamic_children" else 1)
         loaded_fanout = fanout if include == "dynamic_children" else CHILDREN + (LABELS if include == "children,labels" else 0)
         assert sample.orm_loads == limit * (1 + loaded_fanout)
 

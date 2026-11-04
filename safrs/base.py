@@ -188,6 +188,8 @@ from urllib.parse import urljoin, quote
 from flask import request, url_for, has_request_context, has_app_context, current_app, g
 from flask_sqlalchemy.model import Model
 from sqlalchemy.orm.session import make_transient
+from sqlalchemy.orm import Query
+from sqlalchemy.orm.dynamic import AppenderMixin
 from sqlalchemy import inspect as sqla_inspect
 from sqlalchemy.orm.interfaces import ONETOMANY, MANYTOONE, MANYTOMANY
 from sqlalchemy.ext.hybrid import hybrid_method, hybrid_property
@@ -1950,8 +1952,25 @@ class SAFRSBase(Model):
 
         if getattr(rel_query, "limit", False):
             count = rel_query.count()
-            rel_query = rel_query.limit(limit)
-            if rel_query.count() >= get_config("BIG_QUERY_THRESHOLD"):
+            limited_query = rel_query.limit(limit)
+            # COUNT counts SQL rows, whereas all() may deduplicate ORM objects.
+            # Reuse the total only when applying a standard, nonnegative LIMIT
+            # to an otherwise unlimited query. Preserve custom count/limit hooks
+            # and scopes whose existing LIMIT is replaced by this one.
+            if (
+                isinstance(rel_query, Query)
+                and rel_query._limit_clause is None
+                and isinstance(limit, int)
+                and limit >= 0
+                and getattr(rel_query.count, "__func__", None) in (Query.count, AppenderMixin.count)
+                and getattr(rel_query.limit, "__func__", None) is Query.limit
+                and getattr(limited_query.count, "__func__", None) is Query.count
+            ):
+                limited_count = min(count, limit)
+            else:
+                limited_count = limited_query.count()
+            rel_query = limited_query
+            if limited_count >= get_config("BIG_QUERY_THRESHOLD"):
                 warning = f'Truncated result for relationship "{rel_name}",consider paginating this request'
                 safrs.log.warning(warning)
                 meta["warning"] = warning

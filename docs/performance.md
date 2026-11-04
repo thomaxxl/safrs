@@ -129,17 +129,39 @@ decisions. Add cardinality-scaling tests when implementing this so query count
 stays bounded as relationship size grows. The current suite retains the measured
 ceiling as a baseline, allowing future reductions.
 
-### 3. Remove redundant dynamic-relationship counts
+### 3. Reuse totals for dynamic-relationship warning counts
 
-`SAFRSBase._s_related_collection_data` executes an unrestricted count, a second
-count after applying the limit, and then a fetch for each included dynamic
-relationship. For 25 parents that is **77 statements, including 51 COUNTs**, on
-both adapters. The second count is used only for the truncation warning.
+`SAFRSBase._s_related_collection_data` retains one authoritative count and derives
+the warning count as `min(total, limit)` for standard queries without a prior
+limit. It then fetches the limited rows. This removes one COUNT per eligible
+dynamic include while preserving the existing warning threshold and exposed
+totals. The computation uses SQL row cardinality rather than `len(objects)`,
+because ORM result deduplication can hide duplicate joined rows.
 
-Investigate calculating that warning from the already-returned items or the
-existing count and limit, preserving its threshold behavior and scoped totals.
-Then consider batching dynamic includes. Keep ordinary relationship pagination
-available: a single dynamic relationship page already uses three statements.
+Custom count/limit hooks, scopes with an existing limit, and negative limits
+retain the original limited count query. These fallbacks preserve extension
+behavior rather than assuming every query has standard count semantics.
+
+An isolated local Flask run with three samples per workload confirmed:
+
+| Included parents | SQL before | SQL after | COUNTs before | COUNTs after |
+| --- | ---: | ---: | ---: | ---: |
+| 5 | 17 | 12 | 11 | 6 |
+| 25 | 77 | 52 | 51 | 26 |
+
+Response sizes and ORM loads were unchanged. These measurements establish a
+query reduction; the short local runs are not a stable latency comparison.
+The 28 real-SQL regression cases cover scope visibility, warning boundaries,
+duplicate SQL rows, custom hooks, pre-limited scopes, zero/negative Flask limits,
+programmatic defaults, disabled relationships, and registered-target permissions.
+Together with the performance suite, 86 container tests pass across Flask and
+FastAPI. The affected helper has 100% statement and branch coverage (44 statements
+and 18 branches); this is function coverage, not a claim of full package coverage.
+Both adapters confirm the 25-parent budget of 52 statements and 26 COUNTs.
+
+Batching dynamic includes is still a separate future option. Keep ordinary
+relationship pagination available: a single dynamic relationship page already
+uses three statements.
 
 ### 4. Reduce repeated serialization metadata work
 
