@@ -17,6 +17,7 @@ from .filtering import get_filterable_attribute, has_custom_instance_permission_
 from .config import get_config, get_request_param
 from .jsonapi_context import maybe_jsonapi_context
 from .relationship_read import filter_materialized_relationship, prepare_relationship_batches
+from .query_count import count_query_rows
 
 
 def jsonapi_filter_list(relation: Any) -> Any:
@@ -170,7 +171,7 @@ def _pagination_count(object_query: Any, safrs_object: Any) -> int:
         return len(object_query)
     count = getattr(object_query, "count", None)
     if callable(count):
-        return int(count())
+        return count_query_rows(object_query)
     try:
         return len(object_query)
     except (TypeError, AttributeError):

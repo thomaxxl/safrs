@@ -311,6 +311,45 @@ then benchmark large datasets. Optional cursor pagination or optional totals
 would be API features requiring explicit contract decisions. Keep current scoped
 counts and links correct while optimizing them.
 
+The O6 first slice now removes ordinary column sorting from eligible pagination
+count clones through a shared `query_count.py` helper. Both adapters retain the
+original sorted page query and SQLAlchemy's existing SQL-row count semantics.
+No predicate, join, authorization decision or bind is replaced. Standard complete
+entity queries are eligible; custom classes/count/order/compile hooks, existing
+limits/offsets, distinct/grouped/having queries, raw statements, scalar/multiple
+projections, locking and textual/computed ordering keep their original behavior.
+
+A feasibility probe needs only 32 items, 64 children and two tenants. Capturing
+the scoped SQL, inspecting `EXPLAIN QUERY PLAN`, and counting warmed SQLite VM
+instructions demonstrates the unnecessary work without a large database:
+
+| Count shape | Result before/after | VM instructions before → after |
+| --- | ---: | ---: |
+| Tenant-scoped items | 16 | 324 → 60 |
+| Joined rows representing 16 ORM identities | 32 | 677 → 173 |
+
+Actual Flask/FastAPI collection/include requests preserve full normalized
+responses and page SQL, with count work falling from 324–325 to 60–61 VM
+instructions. Relationship count plans retain their distinct adapter shapes
+while also eliminating the outer sort. A separate fixture-only index on
+`(tenant_id, score, id)` preserves the page and reduces its VM work from 248 to
+77. The framework never creates application indexes automatically.
+
+VM instruction counts are not scanned-row counts or latency measurements.
+SQLite plan text is diagnostic and may change between releases. These probes
+validate the review method and count optimization; production-sized index
+selection, offset scaling, database waits and pool/concurrency measurements
+remain application-specific follow-ups. The 46 real-SQL/API regressions in
+`tests/test_scoped_count_plans.py` cover query/permission fallbacks, including
+authorization rejection and scan limits before metadata.
+
+The default watcher passes 559 tests with 8 skipped. All 46 new regressions pass,
+and the new helper has 100% statement/branch coverage (21 statements, 8 branches).
+Mypy passes all 44 source files. The package container sweep passes 594 tests
+with the same 15 existing parser/error/debug expectation failures as the previous
+validated baseline; it has no new failures. Coverage here refers to the new
+helper, not the full framework.
+
 Similarly, `materialize_for_authorization` can turn a query into an in-memory
 policy scan before pagination when a model needs row-dependent checks. Prefer
 expressing eligible application policies through the existing query-scope hooks

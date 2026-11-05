@@ -36,6 +36,7 @@ from safrs.errors import (
 )
 from safrs.jsonapi_context import JsonApiContext, maybe_jsonapi_context, reset_jsonapi_context, set_jsonapi_context
 from safrs.jsonapi_formatting import jsonapi_format_response
+from safrs.query_count import count_query_rows
 from safrs.filtering import (
     apply_filter_read_permissions,
     bracket_filter_expression,
@@ -2504,7 +2505,7 @@ class SafrsFastAPI:
             return 0
         if hasattr(value, "count") and callable(value.count):
             try:
-                return int(value.count())
+                return count_query_rows(value)
             except Exception as exc:
                 safrs.log.debug("Unable to evaluate count() for %s (%s)", type(value).__name__, type(exc).__name__)
         if isinstance(value, (list, tuple, set)):
