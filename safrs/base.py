@@ -681,6 +681,29 @@ def authorize_collection_before_metadata(model: Any, resources: Any) -> Any:
 #
 # SAFRSBase superclass
 #
+def _class_metadata(model: Any, name: str) -> Any:
+    """Read built-in Python metadata without constructing an SQL expression proxy.
+
+    Evaluate the expression on every call: it may include caller-dependent
+    permissions. Custom descriptors and comparators retain SQLAlchemy's normal
+    attribute access, including inherited application overrides.
+    """
+    try:
+        descriptor = inspect.getattr_static(model, name)
+    except AttributeError:
+        return getattr(model, name)
+    if (
+        descriptor is SAFRSBase.__dict__.get(name)
+        and type(descriptor) is hybrid_property
+        and type(model).__getattribute__ is type.__getattribute__
+        and not hasattr(type(model), "__getattr__")
+        and descriptor.custom_comparator is None
+        and descriptor.expr is not None
+    ):
+        return descriptor.expr(model)
+    return getattr(model, name)
+
+
 class SAFRSBase(Model):
     """This SQLAlchemy mixin implements json:api serialization for SAFRS SQLalchemy Persistent Objects
     Serialization itself is performed by the ``to_dict`` method
@@ -1543,7 +1566,7 @@ class SAFRSBase(Model):
             of that type in its response.
         Therefore we extract the required fieldnames from the request args, eg. Users/?Users[name] => [name]
         """
-        fields = self.__class__._s_jsonapi_attrs.keys()
+        fields = _class_metadata(self.__class__, "_s_jsonapi_attrs").keys()
         ctx = maybe_jsonapi_context()
         if ctx is not None:
             context_fields = ctx.sparse_fields_for_model(self.__class__)
@@ -1557,11 +1580,11 @@ class SAFRSBase(Model):
             fields = [field for field in fields if field in readable_fields]
 
         result = {}
-        ja_attr_names = [
+        ja_attr_names = {
             name
-            for name, attr in self.__class__._s_jsonapi_attrs.items()
+            for name, attr in _class_metadata(self.__class__, "_s_jsonapi_attrs").items()
             if self._s_check_perm(name) and not jsonapi_attr_is_write_only(attr)
-        ]
+        }
 
         for attr in fields:
             if attr not in ja_attr_names:
@@ -1621,7 +1644,7 @@ class SAFRSBase(Model):
             if attr_name == "type":
                 # translate type to Type
                 result["Type"] = column
-            elif not attr_name == "id" and attr_name not in cls._s_relationships:
+            elif not attr_name == "id" and attr_name not in _class_metadata(cls, "_s_relationships"):
                 result[attr_name] = column
 
         for attr_name, attr_val in get_jsonapi_attrs(cls).items():

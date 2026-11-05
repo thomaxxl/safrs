@@ -172,13 +172,51 @@ A cProfile run of five 25-parent sibling-include requests after the fix recorded
 `get_config` was called 21,330 times. These are profiling observations, not
 uninstrumented request latencies.
 
-Start by reusing attribute metadata within a single serialization, caching
-immutable mapper structure independently of permissions, and parsing include
-paths/sparse fieldsets once per request. Preserve custom extension semantics.
-Do **not** globally cache permission-filtered fields or per-row decisions:
-`base.py` explicitly avoids that cache because callers can have different field
-visibility. Keep row-dependent checks at their existing scope. The concurrent
-authorization changes should be assessed before implementing this optimization.
+A first serialization optimization now avoids SQLAlchemy expression proxies
+when internal code reads SAFRS's built-in attribute/relationship dictionaries.
+`_class_metadata` directly evaluates the unchanged built-in hybrid expression;
+it does not cache its result. Both attribute-map evaluations and every class,
+instance, and relationship permission callback remain in their original order.
+Readable-name membership uses a set while output fields retain their original
+order.
+
+Application overrides, custom hybrid descriptors/comparators, and metaclass
+attribute hooks use normal attribute access. Public class-level hybrid access
+is unchanged. Unknown reflection errors propagate instead of bypassing checks.
+The 22 regression cases compare permission callback traces and field order with
+the prior proxy path, alternate principals, and cover sparse fields, mapped
+column names, inherited/write-only attributes, custom encoders, and extension
+fallbacks. The new metadata helper has 100% statement and branch coverage.
+
+In the two-row regression fixture, actual SQLAlchemy expression-proxy
+constructions drop from 28 to 0 on both adapter paths. This is a deterministic
+work-count assertion, independent of timing. Local request telemetry against
+the preceding O3 baseline (`4cc0bb3`) used 15 samples per case after warmup,
+without coverage or profiling during the measured requests:
+
+| Adapter | Request | Process CPU p50 before → after |
+| --- | --- | ---: |
+| Flask | 25 parents, no includes | 23.89 → 20.41 ms |
+| Flask | 25 parents, sibling children/labels | 274.93 → 268.94 ms |
+| FastAPI | 25 parents, no includes | 21.98 → 17.83 ms |
+| FastAPI | 25 parents, sibling children/labels | 218.56 → 201.34 ms |
+
+SQL/count totals, ORM loads, and response byte sizes were unchanged. These are
+short local observations, not universal latency targets: repeated pilot runs
+varied, and the measured median CPU reduction ranges from about 2% to 19%.
+No peak-RSS reduction is claimed from the proxy-construction count.
+
+Further structural/request-owned reuse and parsing include paths/sparse fields
+once per request remain separate work. Do **not** globally cache
+permission-filtered fields or per-row decisions: callers can have different
+field visibility. Keep row-dependent checks at their existing scope.
+
+The example harness passes 398 tests with 8 skipped, including the new
+serialization regressions. An optional package-wide sweep passes 433 tests and
+has 15 failures in older error/debug expectations; all 15 failed cases reproduce
+on the preceding `4cc0bb3` baseline. They are existing test debt, not a claim
+that the complete package suite is green. Run that sweep from the package root
+because some packaging/request tests use relative source paths.
 
 Sparse fields already reduce the 25-parent Flask payload from 60,323 to 8,770
 bytes, but still issue the same SQL and hydrate the same 25 objects. A future
