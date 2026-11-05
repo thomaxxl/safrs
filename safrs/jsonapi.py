@@ -34,6 +34,7 @@ from .jsonapi_filters import get_swagger_filters
 from .rpc import bind_rpc_kwargs, normalize_rpc_result, parse_rpc_args
 from .config import get_config
 from .request import validate_json_payload
+from .relationship_read import relationship_query
 
 
 def make_response(*args: Any, **kwargs: Any) -> Any:
@@ -896,6 +897,12 @@ class SAFRSRestRelationshipAPI(Resource):
             instances = _safrs_base.authorize_collection_before_metadata(self.target, instances)
             instances = jsonapi_sort(instances, self.target)
             links, data, count = paginate(instances, self.target)
+            # Preserve the existing Flask list relationship metadata contract.
+            if (
+                getattr(self.relationship, "lazy", None) in {"select", "joined", "selectin", "subquery"}
+                and not _safrs_base.current_model_is_registered(self.target)
+            ):
+                count = len(data)
 
         if isinstance(data, list):
             _safrs_base.prepare_current_readable_fields(self.target, data)
@@ -1203,7 +1210,15 @@ class SAFRSRestRelationshipAPI(Resource):
             _safrs_base.require_current_instance(parent, "read", [self.rel_name])
         elif _safrs_base.has_request_context():
             _safrs_base.reject_current_relationship_mutation(self.source_class, self.target)
-        relation = getattr(parent, self.rel_name)
+        relation = None
+        if (
+            _safrs_base.has_request_context()
+            and request.method in {"GET", "HEAD"}
+            and not kwargs.get(self.child_object_id)
+        ):
+            relation = relationship_query(parent, self.relationship)
+        if relation is None:
+            relation = getattr(parent, self.rel_name)
 
         return parent, relation
 

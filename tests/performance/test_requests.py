@@ -12,7 +12,6 @@ from flask import Flask
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import create_engine
 from sqlalchemy.orm import scoped_session, sessionmaker
-from sqlalchemy.orm import selectinload
 from sqlalchemy.pool import StaticPool
 
 import safrs
@@ -186,9 +185,9 @@ def test_include_budget(harness: Harness, observe: Any, limit: int, include: str
     fanout = min(CHILDREN, limit) + (min(LABELS, limit) if include == "children,labels" else 0)
     assert len(included) == limit * fanout
     for sample in result.samples:
-        budget = 2 + 2 * limit if include == "dynamic_children" else 2
+        budget = 4 if include == "dynamic_children" else 2
         assert sample.sql_count <= budget
-        assert sample.count_queries <= (1 + limit if include == "dynamic_children" else 1)
+        assert sample.count_queries <= (2 if include == "dynamic_children" else 1)
         loaded_fanout = fanout if include == "dynamic_children" else CHILDREN + (LABELS if include == "children,labels" else 0)
         assert sample.orm_loads == limit * (1 + loaded_fanout)
 
@@ -198,24 +197,21 @@ def test_relationship_page_budget(harness: Harness, observe: Any, relationship: 
     result = request_observation(observe, harness, f"/perf_parents/1/{relationship}", {"page[limit]": 5, "sort": "id"})
     assert [item["id"] for item in result.payload["data"]] == [str(n) for n in range(1, 6)]
     for sample in result.samples:
-        # These ceilings expose existing work; they are intentionally not goals.
-        budget = CHILDREN + 2 if harness.backend == "flask" and relationship == "children" else 3
-        assert sample.sql_count <= budget
-        assert sample.orm_loads <= 1 + CHILDREN
+        assert sample.sql_count <= 3  # Parent, scoped count, bounded page.
+        assert sample.orm_loads == 6
 
 
 @pytest.mark.parametrize("limit", [5, 25])
 @pytest.mark.parametrize("strategy", ["lazy", "selectin"])
 def test_loader_comparison(harness: Harness, observe: Any, monkeypatch: pytest.MonkeyPatch, limit: int, strategy: str) -> None:
     """Compare optional strategies against the production joined-load document."""
-    from safrs import jsonapi_filters
-
     params = {"page[limit]": limit, "sort": "id", "include": "children,labels"}
     harness.reset()
     expected = json.loads(harness.get("/perf_parents/", params))
     if strategy == "selectin":
-        # Test-only prototype for sibling collections; no runtime strategy change.
-        monkeypatch.setattr(jsonapi_filters, "joinedload", selectinload)
+        monkeypatch.setattr(safrs.SAFRS, "RELATIONSHIP_LOAD_STRATEGY", "selectin")
+        if harness.backend == "flask":
+            monkeypatch.setitem(harness.app.config, "RELATIONSHIP_LOAD_STRATEGY", "selectin")
     else:
         monkeypatch.setattr(safrs.SAFRS, "OPTIMIZED_LOADING", False)
         if harness.backend == "flask":

@@ -85,6 +85,7 @@ from .responses import JSONAPIResponse
 from .authorization import AuthorizationContext, current_authorization
 from safrs.request import validate_json_payload
 from safrs.runtime import bind_db, get_db, reset_db, set_db
+from safrs.relationship_read import relationship_query
 from safrs.authorization import (
     apply_authorization_scope,
     begin_current_protected_write,
@@ -727,6 +728,10 @@ class SafrsFastAPI:
             prefix=self.prefix,
             resource_authorizer=self._authorize_context_resource,
             operation_authorizer=self._authorize_operation,
+            is_read_request=request.method in {"GET", "HEAD"},
+            relationship_batching_safe_models=frozenset(
+                model for model, callbacks in self._response_authorizers.items() if not callbacks
+            ),
         )
 
     def _jsonapi_context_dependency(self, request: Request):
@@ -3186,7 +3191,9 @@ class SafrsFastAPI:
                 target_model = rel.mapper.class_
                 require_current_instance(parent, "read", [rel_name])
                 self._parse_include_paths(target_model, request)
-                rel_value = getattr(parent, rel_name, None)
+                rel_value = relationship_query(parent, rel) if self._is_to_many_relationship(rel) else None
+                if rel_value is None:
+                    rel_value = getattr(parent, rel_name, None)
 
                 if self._is_to_many_relationship(rel):
                     if current_model_is_registered(target_model):
@@ -3194,6 +3201,14 @@ class SafrsFastAPI:
                             parent, property=rel
                         )
                     query_or_items = self._apply_filter(target_model, request, rel_value)
+                    # A custom JSON filter may return a model-wide result.
+                    # Keep it inside this relationship's actual membership.
+                    if request.query_params.get("filter") is not None and query_or_items is not rel_value:
+                        if self._is_query_like(query_or_items) and self._is_query_like(rel_value):
+                            query_or_items = cast(Any, rel_value).intersect(query_or_items)
+                        else:
+                            members = {id(item) for item in self._coerce_items(rel_value)}
+                            query_or_items = [item for item in self._coerce_items(query_or_items) if id(item) in members]
                     query_or_items = target_model._s_query_scope(query_or_items)
                     query_or_items = self._authorize_collection_before_metadata(
                         target_model, query_or_items, request

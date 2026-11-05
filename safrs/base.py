@@ -1946,10 +1946,12 @@ class SAFRSBase(Model):
         return rel_data
 
     def _s_related_collection_data(self: Any, rel_name: str, next_included_list: list[list[str]]) -> tuple[list[Any], dict[str, Any]]:
+        from .relationship_read import batched_dynamic_relationship
+
         data: list[Any] = []
         meta: dict[str, Any] = {}
-        rel_query = getattr(self, rel_name)
         target_model = self._s_relationships[rel_name].mapper.class_
+        rel_query = getattr(self, rel_name)
         if current_model_is_registered(target_model):
             rel_query = get_db().session.query(target_model).with_parent(
                 self, property=self._s_relationships[rel_name]
@@ -1967,6 +1969,16 @@ class SAFRSBase(Model):
                 limit = int(raw_limit) if raw_limit is not None else int(safrs.SAFRS.DEFAULT_PAGE_LIMIT)
             except (TypeError, ValueError):
                 limit = int(safrs.SAFRS.DEFAULT_PAGE_LIMIT)
+        batch = batched_dynamic_relationship(self, self._s_relationships[rel_name], limit)
+        if batch is not None:
+            items, count = batch
+            meta.update(count=count, total=count, limit=limit)
+            if min(count, limit) >= get_config("BIG_QUERY_THRESHOLD"):
+                warning = f'Truncated result for relationship "{rel_name}",consider paginating this request'
+                safrs.log.warning(warning)
+                meta["warning"] = warning
+            prepare_current_readable_fields(target_model, items)
+            return [Included(item, next_included_list) for item in items], meta
         if not get_config("ENABLE_RELATIONSHIPS"):
             meta["warning"] = "ENABLE_RELATIONSHIPS set to false in config.py"
             return data, meta

@@ -132,6 +132,8 @@ class SAFRS:
     filtering_strategy = FilteringStrategy()
 
     OPTIMIZED_LOADING = True
+    RELATIONSHIP_LOAD_STRATEGY = "joined"
+    DYNAMIC_INCLUDE_BATCHING = True
 
     def __init__(self: Any, app: flask.app.Flask, *args: Any, **kwargs: Any) -> None:
         """

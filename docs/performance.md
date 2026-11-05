@@ -98,36 +98,58 @@ the fixture's join produces a calculated 25 × 12 × 8 = 2,400 result rows for
 525 distinct ORM objects. A select-in strategy retrieves those objects across
 four queries including the count, without the cross product.
 
-`test_loader_comparison` switches to select-in loading **only in the test** and
-compares the complete response with production joined loading. The local
+`test_loader_comparison` now selects the public select-in setting and
+compares the complete response with the default joined loading. The initial local
 25-parent sibling experiment measured p50 123.70 ms for joined loading and
 109.31 ms for select-in loading. In a separate allocation run, median peak traced
 memory fell from approximately 6.18 MB to 1.48 MB. Container timing results were
 mixed, so this establishes a promising memory tradeoff rather than a universal
 latency win.
 
-Consider an explicit strategy setting, retaining joined loading for suitable
-to-one relationships and evaluating select-in loading for to-many relationships.
-Check nested paths, composite keys, target authorization and supported database
-dialects before changing defaults. In particular, tuple-IN support limits some
-composite-key/database combinations. See SQLAlchemy's
+`RELATIONSHIP_LOAD_STRATEGY` now accepts `joined` (the unchanged default),
+`selectin`, and `auto`. Auto uses joined loading for to-one edges and select-in
+loading for to-many edges. Both adapters use this shared include planner,
+including nested and overlapping paths. Special `dynamic`, `noload`, `raise`,
+and write-only loaders retain their semantics. Composite-key paths fall back
+to joined loading on SQL Server and SQLite versions before 3.15, avoiding
+unsupported tuple-IN expressions. General subquery loading remains deferred
+because paginated subquery loaders require a separate stable-ordering plan.
+See SQLAlchemy's
 [relationship loading guidance](https://docs.sqlalchemy.org/en/20/orm/queryguide/relationships.html#what-kind-of-loading-to-use).
+
+For Flask, set these values in `app.config`. For a standalone FastAPI app, set
+the shared `safrs.SAFRS` defaults before serving requests:
+
+```python
+app.config["RELATIONSHIP_LOAD_STRATEGY"] = "auto"  # Flask
+safrs.SAFRS.RELATIONSHIP_LOAD_STRATEGY = "auto"  # FastAPI
+```
+
+Keep `OPTIMIZED_LOADING=True` to enable this planner. Loader selection is
+server-owned; it is not a new client query parameter.
 
 ### 2. Batch Flask relationship-list filtering
 
-`jsonapi_formatting.jsonapi_filter_list` builds and executes a primary-key filter
-for every child in an already-loaded relationship. Returning five children from
-a twelve-child collection costs **14 SQL statements and 13 ORM loads** on Flask.
-The corresponding FastAPI list relationship uses two statements, but still loads
-all twelve children before slicing. Dynamic relationship pagination uses three
-statements and loads only the parent plus the five returned children on both.
+Previously, `jsonapi_formatting.jsonapi_filter_list` executed a primary-key filter
+for every child in an already-loaded relationship: returning five of twelve
+children cost **14 SQL statements and 13 ORM loads** on Flask. FastAPI could
+also load an entire ordinary relationship before slicing it.
 
-Move list membership filtering into a set-based query, ideally before loading
-the relationship. Preserve composite keys, custom filters, query scopes and
-per-row permissions; simply trusting an already-loaded list would change access
-decisions. Add cardinality-scaling tests when implementing this so query count
-stays bounded as relationship size grows. The current suite retains the measured
-ceiling as a baseline, allowing future reductions.
+Both adapters now query ordinary relationship membership with the mapping's
+actual join before filtering, counting, sorting, and pagination. Returning five
+children uses **3 SQL statements and 6 ORM loads**, including the parent.
+Tests cover 5, 50 and 500 candidate children, secondary tables, composite keys,
+scope filtering and Python-policy rejection before metadata. Flask's existing
+page-length metadata and both adapters' existing pagination links are preserved.
+FastAPI also intersects model-wide JSON-filter results with relationship
+membership, preventing a filter from returning another parent's children.
+
+Already-materialized homogeneous lists with built-in filtering use bounded
+primary-key batches (at most 200 bound key values per batch). Custom filters,
+field-policy hooks, heterogeneous lists and custom/limited queries retain the
+legacy path. Special relationship loaders, custom descriptors/collections and
+pending collection edits retain collection semantics. Python authorization
+policies still use their bounded materialization fallback.
 
 ### 3. Reuse totals for dynamic-relationship warning counts
 
@@ -159,9 +181,28 @@ FastAPI. The affected helper has 100% statement and branch coverage (44 statemen
 and 18 branches); this is function coverage, not a claim of full package coverage.
 Both adapters confirm the 25-parent budget of 52 statements and 26 COUNTs.
 
-Batching dynamic includes is still a separate future option. Keep ordinary
-relationship pagination available: a single dynamic relationship page already
-uses three statements.
+Dynamic includes now additionally batch eligible root-page parents. Grouped
+totals and a `row_number()` window query enforce the limit independently for
+each parent. The 25-parent fixture uses **4 statements and 2 counts**, including
+the root count/page, instead of the preceding O3 result of 52/26. Child ordering,
+zero-child totals, warning thresholds and nested traversal remain equivalent.
+A single dynamic relationship page continues to use three statements.
+
+`DYNAMIC_INCLUDE_BATCHING=True` enables the conservative fast path by default;
+set it to `False` to retain per-parent reads. Batches use at most 200 parent key
+values. The initial implementation supports ordinary equality-joined dynamic
+one-to-many relationships, including composite keys, and routes through the
+target model's bind. SQLite 3.25+, PostgreSQL, MySQL 8+, MariaDB 10.2+, and SQL
+Server have an eligible window-function path; actual database execution in this
+validation uses SQLite, with dialect/version fallback tests for other cases.
+
+Custom scopes or row/field/response policies, registered authorization models,
+custom query classes, complex joins, inheritance and unsupported dialects use
+the prior path. Results belong to one read response; no collection is marked
+loaded and no permission decision is cached. Pending edits, changed scopes or
+limits, flush, bulk DML, commit and rollback prevent stale prefetched rows from
+being reused. Writes and programmatic non-request responses do not prepare
+batches. General nested-parent and policy-aware batching remain future work.
 
 ### 4. Reduce repeated serialization metadata work
 
@@ -222,6 +263,43 @@ Sparse fields already reduce the 25-parent Flask payload from 60,323 to 8,770
 bytes, but still issue the same SQL and hydrate the same 25 objects. A future
 column-projection optimization must account for computed attributes and policy
 hooks that access omitted columns, or it could introduce deferred-column N+1s.
+
+### Relationship read delivery: validation and measurements
+
+The new relationship-read regression module contains 115 passing cases across
+both adapters and direct ORM/session checks. The watched example harness passes
+513 tests with 8 skipped. The shared `relationship_read.py` helper has 100%
+statement/branch coverage (167 statements, 84 branches), and mypy passes all 43
+source files. A package container sweep passes 548 tests with the same 15 existing
+parser/error/debug expectation failures as the preceding O5 package baseline;
+there are no new failures. This is not a claim of full-framework coverage or a
+completely green package sweep.
+
+Separate local baseline/candidate measurements used the same Python environment,
+SQLite, cold ORM sessions, one warmup and 15 measured requests per case, without
+coverage/profiling or overlapping validation jobs. Full normalized documents
+match for the 500-child relationship page. The retained baseline is O5
+`5edd55f`; imported runtime hashes distinguish it from the candidate.
+
+| Request | Adapter | SQL before → after | ORM loads before → after | Median wall time before → after |
+| --- | --- | ---: | ---: | ---: |
+| Five-child page from 500 children | Flask | 502 → 3 | 501 → 6 | 217.82 → 8.73 ms |
+| Five-child page from 500 children | FastAPI | 2 → 3 | 501 → 6 | 13.84 → 7.31 ms |
+| Dynamic includes for 25 parents | Flask | 52 → 4 | 325 → 325 | 172.41 → 165.13 ms |
+| Dynamic includes for 25 parents | FastAPI | 52 → 4 | 325 → 325 | 132.74 → 117.89 ms |
+
+The additional SQL count in FastAPI replaces counting a fully materialized list.
+It is a tradeoff: the twelve-child fixture measured 6.68 → 8.86 ms, while the
+500-child fixture benefits from bounded ORM loading. These short SQLite timings
+do not establish remote-database throughput, tail latency or universal speedups.
+
+Within the candidate revision, switching the 25-parent sibling fixture from
+joined to select-in loading measured 230.35 → 203.01 ms on Flask and
+180.19 → 151.00 ms on FastAPI. SQL increases from two to four statements while
+avoiding the 2,400-row cross product; both paths load 525 objects and return the
+same documents. Separate three-sample tracing runs measured median peak Python
+allocations of 6.18 → 1.44 MB on Flask and 6.21 → 1.50 MB on FastAPI, reductions
+of approximately 77% and 76%. These are traced Python allocations, not peak RSS.
 
 ### 5. Benchmark pagination against production-sized data
 

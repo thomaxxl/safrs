@@ -5,7 +5,7 @@ from typing import Any, cast
 
 import sqlalchemy
 import safrs
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, selectinload
 
 from .jsonapi_context import maybe_jsonapi_context
 from .config import get_config
@@ -133,6 +133,9 @@ def create_query(cls: Any) -> Any:
         return query
     included_csv = _get_include_csv(str(get_config("DEFAULT_INCLUDED") or ""))
     included_list = _included_paths(cls, included_csv)
+    strategy = str(get_config("RELATIONSHIP_LOAD_STRATEGY") or "joined")
+    if strategy not in {"joined", "selectin", "auto"}:
+        raise ValidationError("Invalid RELATIONSHIP_LOAD_STRATEGY")
 
     for inc in included_list:
         current_cls = cls
@@ -152,7 +155,20 @@ def create_query(cls: Any) -> Any:
                 # we can't set options for lazy_load 'dynamic'/'eager'/'raise' relationships
                 # not setting them on 'noload' either
                 break
-            options = options.joinedload(inc_rel) if options else joinedload(inc_rel)
+            selected = strategy
+            if selected == "auto":
+                selected = "selectin" if relationship.uselist else "joined"
+            if selected == "selectin" and (
+                len(relationship.mapper.primary_key) > 1 or len(relationship.parent.primary_key) > 1
+            ):
+                dialect = query.session.get_bind(mapper=relationship.mapper).dialect
+                version = dialect.server_version_info
+                if dialect.name == "mssql" or (
+                    dialect.name == "sqlite" and (version is None or version < (3, 15))
+                ):
+                    selected = "joined"
+            loaders: dict[str, Any] = {"joined": joinedload, "selectin": selectinload}
+            options = getattr(options, selected + "load")(inc_rel) if options else loaders[selected](inc_rel)
             current_cls = relationship.mapper.class_
         if options:
             query = query.options(options)

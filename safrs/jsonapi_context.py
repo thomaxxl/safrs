@@ -71,6 +71,9 @@ class JsonApiContext:
     authorization_decisions: set[Any] = field(default_factory=set)
     authorization_field_masks: Dict[Any, frozenset[str]] = field(default_factory=dict)
     authorization_response_check: bool = False
+    is_read_request: bool = False
+    relationship_batches: Any = None
+    relationship_batching_safe_models: frozenset[Any] = frozenset()
 
     def get_include_csv(self, default: str = "") -> str:
         value = _get_param(self.query_params, "include", default)

@@ -16,6 +16,7 @@ from .errors import ValidationError, GenericError
 from .filtering import get_filterable_attribute, has_custom_instance_permission_check
 from .config import get_config, get_request_param
 from .jsonapi_context import maybe_jsonapi_context
+from .relationship_read import filter_materialized_relationship, prepare_relationship_batches
 
 
 def jsonapi_filter_list(relation: Any) -> Any:
@@ -25,6 +26,9 @@ def jsonapi_filter_list(relation: Any) -> Any:
 
     Called when filtering a relationship collection
     """
+    batched = filter_materialized_relationship(relation)
+    if batched is not None:
+        return batched
     result = set()
     for instance in relation:
         if not hasattr(instance, "id_type"):
@@ -272,6 +276,7 @@ def jsonapi_format_response(data: Any=None, meta: Any=None, links: Any=None, err
     :param data : the objects that will be serialized
     :return: jsonapi formatted dictionary
     """
+    prepare_relationship_batches(data)
     ctx = maybe_jsonapi_context()
     if ctx is not None:
         limit = int(ctx.get_page_limit())
