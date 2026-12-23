@@ -17,7 +17,7 @@ def safrs_setup() -> Any:
         "flask-restful-swagger-2>=0.35",
         "flask-swagger-ui>=5.21.0",
         "Flask-Cors>=6.0.2",
-        "fastapi[standard]>=0.135.1,<0.137",
+        "fastapi[standard]>=0.135.1",
     ]
     flask_extra = [
         "Flask-RESTful>=0.3.10",
@@ -25,7 +25,7 @@ def safrs_setup() -> Any:
         "flask-swagger-ui>=5.21.0",
         "Flask-Cors>=6.0.2",
     ]
-    fastapi_extra = ["fastapi[standard]>=0.135.1,<0.137"]
+    fastapi_extra = ["fastapi[standard]>=0.135.1"]
 
     version = "3.3.0"
 

@@ -28,6 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        fastapi: ["0.136.3", "0.168.4"]
         sqlalchemy: ["2.0.48", "2.1.10"]
     env:
       SAFRS_FUZZ_DATABASE: /tmp/safrs-fuzz
@@ -40,12 +41,17 @@ jobs:
           cache: pip
       - name: Install SAFRS and test dependencies
         run: |
-          python -m pip install -r requirements.txt . "fastapi[standard]==0.136.3" "SQLAlchemy==${{ matrix.sqlalchemy }}" pytest httpx hypothesis jsonschema logicbank
+          python -m pip install -r requirements.txt . "fastapi[standard]==${{ matrix.fastapi }}" "SQLAlchemy==${{ matrix.sqlalchemy }}" pytest httpx hypothesis jsonschema logicbank
           python -m pip check
       - name: Check installed wheel outside the checkout
         working-directory: ${{ runner.temp }}
         run: |
-          python -c "import safrs, sqlalchemy; assert sqlalchemy.__version__ == '${{ matrix.sqlalchemy }}'; print(safrs.__version__)"
+          python - <<'PY'
+          import fastapi, safrs, sqlalchemy
+          assert fastapi.__version__ == "${{ matrix.fastapi }}"
+          assert sqlalchemy.__version__ == "${{ matrix.sqlalchemy }}"
+          print(safrs.__version__, fastapi.__version__, sqlalchemy.__version__)
+          PY
       - name: Core tests
         run: python -m pytest -q tests --ignore=tests/performance
       - name: Query budgets and performance tests
