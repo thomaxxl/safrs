@@ -813,7 +813,7 @@ def test_relationship_pagination_parent_offset_is_independent(read_harness):
     assert sorted(row["id"] for row in doc["included"] if row["type"] == ReadNote._s_type) == ["10031", "10041"]
 
 
-@pytest.mark.parametrize("bad", ["abc", "", "1.5"])
+@pytest.mark.parametrize("bad", ["abc", "", "1.5", "0", "-1"])
 @pytest.mark.parametrize("field", ["number", "size"])
 def test_relationship_pagination_malformed_numbered_http(read_harness, field, bad):
     # A bad number defaults to the first page. A bad size leaves the limit intact.

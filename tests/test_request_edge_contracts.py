@@ -304,6 +304,10 @@ def test_registered_foreign_key_and_relationship_changes_are_blocked_before_muta
 
 @pytest.mark.parametrize("query,expected", [
     ({"page[number]": "bad", "page[size]": "2"}, [0, 2]),
+    ({"page[number]": "0", "page[size]": "2"}, [0, 2]),
+    ({"page[number]": "-2", "page[size]": "2"}, [0, 2]),
+    ({"page[number]": "3", "page[size]": "0"}, [0, 5]),
+    ({"page[number]": "3", "page[size]": "-2", "page[limit]": "4"}, [0, 4]),
     ({"page[number]": "2", "page[size]": "bad"}, [0, 5]),
     ({"page[number]": "2", "page[size]": "", "page[limit]": "3"}, [0, 3]),
     ({"page[number]": "", "page[size]": "2", "page[offset]": "7"}, [7, 2]),

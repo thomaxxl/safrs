@@ -2471,18 +2471,15 @@ class SafrsFastAPI:
 
         max_page_limit = int(getattr(safrs.SAFRS, "MAX_PAGE_LIMIT", 0) or 0)
         if max_page_limit > 0:
-            raw_limits: List[str] = []
-            if request.query_params.get("page[limit]") is not None:
-                raw_limits.append(str(request.query_params.get("page[limit]")))
-            if request.query_params.get("page[number]") is not None and request.query_params.get("page[size]") is not None:
-                raw_limits.append(str(request.query_params.get("page[size]")))
-            for raw_limit in raw_limits:
+            # Preserve the legacy non-positive page[limit] convention. A bad
+            # numbered page[size] must not override the context's valid fallback.
+            raw_limit = request.query_params.get("page[limit]")
+            if raw_limit is not None:
                 try:
                     if int(raw_limit) <= 0:
                         limit = max_page_limit
-                        break
-                except (TypeError, ValueError):
-                    continue
+                except ValueError:
+                    pass
             if limit <= 0:
                 limit = max_page_limit
             elif limit > max_page_limit:

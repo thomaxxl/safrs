@@ -159,6 +159,11 @@ Use ordinary collection parameters on a direct relationship route, for example
 `GET /parents/1/children?page[number]=2&page[size]=2&sort=id`. To page an
 included collection, use the ORM relationship name at each level.
 
+For top-level numbered pagination, use positive integers. A malformed or
+non-positive number falls back to page one. A malformed or non-positive
+size leaves a valid explicit `page[limit]` in effect, or uses the configured
+default. A valid explicit nonzero offset keeps precedence.
+
 ```http
 GET /parents/?include=children.notes&page[children][number]=2&page[children][size]=2&page[notes][offset]=1&page[notes][limit]=2
 ```

@@ -204,7 +204,11 @@ def test_transaction_state_transitions(actions):
 
 
 @bounded
-@given(st.sampled_from(["number", "size"]), st.text(alphabet="abc.-", max_size=8), small)
+@given(
+    st.sampled_from(["number", "size"]),
+    st.one_of(st.text(alphabet="abc.-", max_size=8), st.sampled_from(["0", "-1"])),
+    small,
+)
 def test_malformed_numbered_page_has_controlled_outcome(field, value, valid):
     """Bad numbered input falls back to page one without losing a valid limit."""
     from safrs.jsonapi_context import JsonApiContext

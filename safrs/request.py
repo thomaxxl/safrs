@@ -107,7 +107,8 @@ class SAFRSRequest(Request):
             # Match JsonApiContext's first-page fallback on conversion failure.
             page_size = self.args.get("page[size]", 0, type=int)
             page_number = self.args.get("page[number]", 1, type=int)
-            page_offset = (page_number - 1) * page_size
+            if page_number > 0 and page_size > 0:
+                page_offset = (page_number - 1) * page_size
         return page_offset
 
     def _relationship_page(self, rel_name: str) -> tuple[int, int] | None:
@@ -135,7 +136,9 @@ class SAFRSRequest(Request):
         """
         page_limit = self.args.get("page[limit]", get_config("DEFAULT_PAGE_LIMIT"), type=int)
         if "page[number]" in self.args and "page[size]" in self.args:
-            return self.args.get("page[size]", page_limit, type=int)
+            size = self.args.get("page[size]", 0, type=int)
+            if size > 0:
+                return size
         return page_limit
 
     def get_page_limit(self: Any, rel_name: Any) -> Any:
