@@ -6,6 +6,7 @@ import pytest
 
 pytest.importorskip("fastapi")
 from fastapi import Depends, FastAPI, HTTPException, Request, Security
+from fastapi import routing
 from fastapi.routing import APIRoute
 from sqlalchemy import Column, ForeignKey, Integer, String, create_engine
 from sqlalchemy.orm import declarative_base, relationship, scoped_session, sessionmaker
@@ -72,11 +73,19 @@ def _require_child_user() -> None:
     raise HTTPException(status_code=403, detail="Child unauthorized")
 
 
-def _model_routes(app: FastAPI) -> list[APIRoute]:
+def _api_routes(app: FastAPI) -> list[Any]:
+    # Newer FastAPI keeps included routers nested. Inspect effective paths
+    # and dependencies, including those applied during include_router().
+    contexts = getattr(routing, "iter_route_contexts", None)
+    routes = contexts(app.routes) if contexts else app.routes
+    return [route for route in routes if isinstance(getattr(route, "original_route", route), APIRoute)]
+
+
+def _model_routes(app: FastAPI) -> list[Any]:
     return [
         route
-        for route in app.routes
-        if isinstance(route, APIRoute) and route.path.startswith("/api/DependencyParents")
+        for route in _api_routes(app)
+        if route.path.startswith("/api/DependencyParents")
     ]
 
 
@@ -382,8 +391,8 @@ def test_target_http_methods_restrict_fastapi_relationship_routes() -> None:
 
     relationship_routes = [
         route
-        for route in app.routes
-        if isinstance(route, APIRoute) and route.path == "/api/RestrictedParents/{object_id}/children"
+        for route in _api_routes(app)
+        if route.path == "/api/RestrictedParents/{object_id}/children"
     ]
     assert relationship_routes
     assert {method for route in relationship_routes for method in route.methods} == {"GET"}

@@ -282,6 +282,33 @@ def test_authorization_generators_exit_before_commit(database: Any, generator_ki
     assert (database.get(Parent, "new") is None) == deny_teardown
 
 
+def test_nested_policy_generators_share_cache_and_unwind_before_rollback(database: Any) -> None:
+    events: list[str] = []
+
+    def principal() -> Any:
+        events.append("enter principal")
+        try:
+            yield "alice"
+        finally:
+            events.append("exit principal")
+
+    class Policy:
+        async def __call__(self, user: str = Depends(principal)) -> Any:
+            events.append(f"enter {user}")
+            yield
+            events.append(f"exit {user}")
+            raise HTTPException(403, "Late rejection")
+
+    policy = Policy()
+    app, api = build()
+    api.expose_object(Parent, create_dependencies=[policy], read_dependencies=[policy])
+    response = TestClient(app).post("/ContractParents", json=document(Parent, "new"))
+    assert response.status_code == 403, response.text
+    assert events == ["enter principal", "enter alice", "exit alice", "exit principal"]
+    database.expire_all()
+    assert database.get(Parent, "new") is None
+
+
 @pytest.mark.parametrize("path", [
     "/ContractChildren", "/ContractChildren/c1", "/ContractParents/p1/children",
     "/ContractParents/p1?include=children",

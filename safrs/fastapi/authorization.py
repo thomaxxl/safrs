@@ -19,6 +19,7 @@ from typing import Any, Callable, cast
 
 import anyio
 from fastapi import Request
+from fastapi.dependencies import models as dependency_models
 from fastapi.dependencies.models import Dependant
 from fastapi.dependencies.utils import get_dependant, get_parameterless_sub_dependant, solve_dependencies
 from fastapi.exceptions import RequestValidationError
@@ -28,6 +29,20 @@ from fastapi.params import Depends
 current_authorization: ContextVar[AuthorizationContext | None] = ContextVar(
     "safrs_fastapi_authorization", default=None
 )
+
+
+def _callable_flag(dependant: Dependant, name: str) -> bool:
+    # FastAPI moved these properties to cached functions. Use the same
+    # classification as its solver for partials, decorators and callable objects.
+    if hasattr(Dependant, name):
+        return bool(getattr(dependant, name))
+    return bool(getattr(dependency_models, "_" + name)(dependant.call))
+
+
+def _oauth_scopes(dependant: Dependant) -> list[str]:
+    if hasattr(Dependant, "oauth_scopes"):
+        return dependant.oauth_scopes
+    return dependency_models._get_oauth_scopes(dependant=dependant)
 
 
 class AuthorizationContext:
@@ -65,20 +80,26 @@ class AuthorizationContext:
         override = self.app.dependency_overrides.get(call)
         if override is not None:
             use_cache = dependant.use_cache
+            options = {"concurrency": dependant.concurrency} if hasattr(dependant, "concurrency") else {}
             dependant = get_dependant(
                 path=dependant.path or "",
                 call=override,
                 name=dependant.name,
-                parent_oauth_scopes=dependant.oauth_scopes,
+                parent_oauth_scopes=_oauth_scopes(dependant),
                 scope=dependant.scope,
+                **options,
             )
             dependant.use_cache = use_cache
             call = override
         children = [self._adapt(child) for child in dependant.dependencies]
-        if call is None or dependant.is_coroutine_callable or dependant.is_async_gen_callable:
+        if (
+            call is None
+            or _callable_flag(dependant, "is_coroutine_callable")
+            or _callable_flag(dependant, "is_async_gen_callable")
+        ):
             return replace(dependant, dependencies=children)
         if call not in self.calls:
-            if dependant.is_gen_callable:
+            if _callable_flag(dependant, "is_gen_callable"):
                 self.calls[call] = self._generator(call)
             else:
                 async def invoke(_call: Callable[..., Any] = cast(Callable[..., Any], call), **kwargs: Any) -> Any:
@@ -116,6 +137,13 @@ class AuthorizationContext:
         # Only the solver's stacks are redirected, and restored before returning.
         keys = ("fastapi_inner_astack", "fastapi_function_astack")
         original = {key: self.request.scope.get(key) for key in keys}
+        # FastAPI 0.168 shares a cancellation scope across generator exits.
+        # Reuse the request task's scope while redirecting policy cleanup.
+        # A new scope entered by from_thread.run cannot exit in the request task.
+        scopes = self.request.scope.get("fastapi_async_cleanup_scopes", {})
+        request_scope = scopes.get(original["fastapi_inner_astack"])
+        if request_scope is not None:
+            scopes[self.stack] = request_scope
         for key in keys:
             self.request.scope[key] = self.stack
         try:
@@ -131,6 +159,8 @@ class AuthorizationContext:
             if solved.errors:
                 raise RequestValidationError(solved.errors)
         finally:
+            if request_scope is not None:
+                scopes.pop(self.stack, None)
             for key, value in original.items():
                 if value is None:
                     self.request.scope.pop(key, None)
