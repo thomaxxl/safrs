@@ -18,6 +18,8 @@ The starter requests the parent labels rendered by each list through React-admin
 
 Each normalized resource registers a list, show, create and edit page. The field loop selects `TextInput`, `NumberInput` or a relationship selector. Required fields get React-admin validation. The adapter handles JSON:API write envelopes and excludes unrecognized keys. Edits use pessimistic mutations so the redirect follows server success.
 
+The [error adapter](errors.md) maps JSON:API pointers to editable inputs and general messages to notifications.
+
 ## Override one resource
 
 Import your own React-admin page and replace the corresponding prop in the generated resource.

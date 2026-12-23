@@ -35,6 +35,6 @@ Verification runs Python HTTP tests, the TypeScript compiler, a Vite production 
 
 ## Dependency sources
 
-[setup.sh](../starter/setup.sh) installs SAFRS at `495974a5` with [two FastAPI fixes](../starter/backend/safrs-fastapi.patch) in a temporary clone. They finish transactions before success responses and preserve parent URLs, totals and adjacent links for relationship pages. The script builds `safrs-jsonapi-client` at `2c478a41` with the [local autoload patch](../starter/frontend/safrs-jsonapi-client.patch) in `tmp/` before npm installs the local file dependency.
+[setup.sh](../starter/setup.sh) installs SAFRS at `495974a5` with [two FastAPI fixes](../starter/backend/safrs-fastapi.patch) in a temporary clone. They finish transactions before success responses and preserve parent URLs, totals and adjacent links for relationship pages. The script builds `safrs-jsonapi-client` at `4dc5299a` with the [error handling patch](../starter/frontend/safrs-jsonapi-client.patch) in `tmp/` before npm installs the local file dependency.
 
 To use an existing checkout containing those fixes, run `SAFRS_SOURCE=/absolute/path/to/safrs ./setup.sh`. This installs a snapshot and skips the bundled patch. Rerun setup after changing that source. Set `PYTHON_BIN` to select another Python 3.12 executable.

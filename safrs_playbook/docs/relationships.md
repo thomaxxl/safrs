@@ -23,7 +23,7 @@ The example uses a small choice list. Use a paginated autocomplete with a suppor
 
 ## Control automatic loading
 
-The [client patch](../starter/frontend/safrs-jsonapi-client.patch) supports `autoIncludeToOne` on both provider factories and the query builders. The default is true for existing callers. With false, list, detail and many-reference reads skip implicit to-one includes and the corresponding fallback fetches. Bulk ID reads keep their explicit-only behavior.
+The pinned client supports `autoIncludeToOne` on both provider factories and the query builders. The default is true for existing callers. With false, list, detail and many-reference reads skip implicit to-one includes and the corresponding fallback fetches. Bulk ID reads keep their explicit-only behavior.
 
 | Relationship metadata in admin.yaml | Automatic loading |
 | --- | --- |
