@@ -14,6 +14,7 @@ from safrs.errors import SystemValidationError
 from safrs.config import is_debug
 import safrs
 from . import api_doc as _api_doc
+from .rpc import is_reserved_rpc_query_param
 from safrs.jsonapi_attr import is_jsonapi_attr, jsonapi_attr_is_read_only, jsonapi_attr_is_write_only
 from typing import Any, Callable, Dict, List, Optional, Union, cast
 
@@ -377,7 +378,8 @@ def _find_method_on_class(cls: Any, method_name: Any) -> Any:
 
 
 def _populate_post_method_fields(cls: Any, method: Any, method_name: Any, http_method: Any, fields: dict[str, Any], rest_doc: dict[str, Any]) -> list[Any]:
-    parameters = rest_doc.get("parameters", [])
+    # GET and POST share the decorator metadata, but each operation owns its parameters.
+    parameters = [dict(param) for param in rest_doc.get("parameters", [])]
     method_args = rest_doc.get("args", [])
     if method_args and isinstance(method_args, dict) and http_method == "post":
         if getattr(method, "valid_jsonapi", True):
@@ -414,6 +416,23 @@ def _populate_undocumented_method_fields(method: Any, cls: Any, method_name: Any
     args = dict(zip(f_args, f_defaults))
     if getattr(method, "valid_jsonapi", True):
         fields["meta"] = jsonapi_rpc_meta_schema(args)
+
+
+def _append_rpc_query_parameters(cls: Any, method_name: str, method: Any, parameters: list[Any]) -> None:
+    """Describe the named arguments Flask can bind from query strings."""
+    declared = {param["name"]: param for param in parameters if param["in"] == "query"}
+    static = isinstance(inspect.getattr_static(cls, method_name), staticmethod)
+    for index, arg in enumerate(inspect.signature(method).parameters.values()):
+        if index == 0 and not static and arg.kind in (arg.POSITIONAL_ONLY, arg.POSITIONAL_OR_KEYWORD):
+            continue  # Bound instance or class.
+        if arg.kind not in (arg.POSITIONAL_OR_KEYWORD, arg.KEYWORD_ONLY) or is_reserved_rpc_query_param(arg.name):
+            continue
+        required = arg.default is inspect.Parameter.empty
+        if arg.name in declared:
+            declared[arg.name].setdefault("required", required)
+        else:
+            # Defaults may contain private values and are never copied into the spec.
+            parameters.append({"name": arg.name, "in": "query", "type": "string", "required": required})
 
 
 def _normalize_parameters(parameters: list[Any]) -> None:
@@ -481,6 +500,8 @@ def get_swagger_doc_arguments(cls: Any, method_name: Any, http_method: Any) -> A
         _populate_undocumented_method_fields(method, cls, method_name, http_method, f_args, fields)
 
     _normalize_parameters(parameters)
+    if http_method == "get":
+        _append_rpc_query_parameters(cls, method_name, method, parameters)
 
     return parameters, fields, description, method
 
@@ -791,8 +812,6 @@ def swagger_method_doc(cls: Any, method_name: Any, tags: Any=None) -> Any:
         parameters, fields, description, method = get_swagger_doc_arguments(cls, method_name, http_method=func.__name__)
 
         if func.__name__ != "get":
-            # Retrieve the swagger schemas for the jsonapi_rpc methods from the docstring
-            parameters, fields, description, method = get_swagger_doc_arguments(cls, method_name, http_method=func.__name__)
             model_name = f"{func.__name__}_{cls.__name__}_{method_name}"
             parameters.append(
                 {
