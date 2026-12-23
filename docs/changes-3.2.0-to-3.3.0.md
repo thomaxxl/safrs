@@ -1,6 +1,6 @@
 # Complete change inventory: PyPI 3.2.0 to current 3.3.0 source
 
-Candidate: `1c73bff3c3ed2bb39c8c4da358b9c97cd967f5c9`. Baseline tag: `0c2af4af9d29af9b59e8f1739c529e95a27fb766`.
+Candidate: `fee1cdb61e1aa5bb21a6dd1148b30e2b7501b461`. Baseline tag: `0c2af4af9d29af9b59e8f1739c529e95a27fb766`.
 
 See [release notes](../RELEASE_NOTES.md) for behavior and migration details.
 
@@ -13,7 +13,7 @@ The published wheel and source distribution were downloaded from the version-spe
 
 ## Every tracked file changed
 
-120 files changed. Git counts 21,525 additions and 7,496 deletions against the verified tag. A = added, M = modified. Paths and counts exclude these newly authored release documents and ignored build/cache artifacts.
+122 files changed. Git counts 21,783 additions and 7,499 deletions against the verified tag. A = added, M = modified. Paths and counts exclude these newly authored release documents and ignored build/cache artifacts.
 
 | Status | File | Added lines | Deleted lines |
 | --- | --- | ---: | ---: |
@@ -55,6 +55,7 @@ The published wheel and source distribution were downloaded from the version-spe
 | M | [requirements.txt](../requirements.txt) | 2 | 2 |
 | M | [safrs/__about__.py](../safrs/__about__.py) | 1 | 1 |
 | M | [safrs/__init__.py](../safrs/__init__.py) | 8 | 0 |
+| A | [safrs/_legacy_json.py](../safrs/_legacy_json.py) | 132 | 0 |
 | M | [safrs/api_doc.py](../safrs/api_doc.py) | 67 | 4 |
 | M | [safrs/api_methods.py](../safrs/api_methods.py) | 47 | 19 |
 | M | [safrs/attr_parse.py](../safrs/attr_parse.py) | 15 | 27 |
@@ -84,7 +85,7 @@ The published wheel and source distribution were downloaded from the version-spe
 | A | [safrs/runtime.py](../safrs/runtime.py) | 46 | 0 |
 | M | [safrs/safrs_api.py](../safrs/safrs_api.py) | 289 | 52 |
 | M | [safrs/safrs_init.py](../safrs/safrs_init.py) | 101 | 6 |
-| M | [safrs/safrs_types.py](../safrs/safrs_types.py) | 58 | 31 |
+| M | [safrs/safrs_types.py](../safrs/safrs_types.py) | 65 | 34 |
 | M | [safrs/swagger_doc.py](../safrs/swagger_doc.py) | 116 | 154 |
 | M | [safrs/tx.py](../safrs/tx.py) | 42 | 4 |
 | M | [safrs/util.py](../safrs/util.py) | 10 | 0 |
@@ -116,6 +117,7 @@ The published wheel and source distribution were downloaded from the version-spe
 | A | [tests/test_fastapi_transactions.py](../tests/test_fastapi_transactions.py) | 89 | 0 |
 | A | [tests/test_filtering_edge_coverage.py](../tests/test_filtering_edge_coverage.py) | 289 | 0 |
 | M | [tests/test_flask_jsonapi_contract_docs.py](../tests/test_flask_jsonapi_contract_docs.py) | 96 | 0 |
+| A | [tests/test_json_type_upgrade.py](../tests/test_json_type_upgrade.py) | 113 | 0 |
 | A | [tests/test_jsonapi_attr_runtime.py](../tests/test_jsonapi_attr_runtime.py) | 173 | 0 |
 | A | [tests/test_jsonapi_filters_context.py](../tests/test_jsonapi_filters_context.py) | 254 | 0 |
 | A | [tests/test_openapi_helper_coverage.py](../tests/test_openapi_helper_coverage.py) | 246 | 0 |
@@ -129,7 +131,7 @@ The published wheel and source distribution were downloaded from the version-spe
 | A | [tests/test_runtime_helper_coverage.py](../tests/test_runtime_helper_coverage.py) | 231 | 0 |
 | A | [tests/test_schema_edge_contracts.py](../tests/test_schema_edge_contracts.py) | 162 | 0 |
 | A | [tests/test_scoped_count_plans.py](../tests/test_scoped_count_plans.py) | 373 | 0 |
-| A | [tests/test_security_reassessment.py](../tests/test_security_reassessment.py) | 404 | 0 |
+| A | [tests/test_security_reassessment.py](../tests/test_security_reassessment.py) | 410 | 0 |
 | A | [tests/test_security_regressions.py](../tests/test_security_regressions.py) | 1419 | 0 |
 | A | [tests/test_serialization_metadata.py](../tests/test_serialization_metadata.py) | 296 | 0 |
 | A | [tests/test_target_authorization.py](../tests/test_target_authorization.py) | 499 | 0 |
@@ -146,6 +148,7 @@ All changed/new tracked files under the primary `safrs/` package are listed belo
 | --- | --- | --- |
 | `safrs/__about__.py` | `9827afc0625020533694dcb060fdfcf5d08e3e6113ccba5790277d6b0e96bbff` | `a20482bf375d5a169c982e9baa882e61219cf44efd8e83fe0111962bc4a7cb68` |
 | `safrs/__init__.py` | `df5a8df5e853fee496c699c12d043745428a6701a0b716826aa591c33d26f10a` | `98e099dd9fa871f7af3f750e0a93ae4bc523368862351d2d919c03a5dec291bd` |
+| `safrs/_legacy_json.py` | `new` | `698938adc37ce76ba3d37798a8e8e039817c504b1a68b0473be3421bce3ad5ee` |
 | `safrs/api_doc.py` | `53d8db67d2479b46cd7b660ae43022518d3659e0f851640a8d4ccfabdccaa94e` | `341b8679ee356b050377a41ea791cc1aa89dbc5715bdb09e063deeeb2d6b2674` |
 | `safrs/api_methods.py` | `ee8d14e945ca8e809e2ca6e285b4cf5fdbc607be061ada7f7f6879e0c7f1da79` | `dfcb4f9070f50b660abcd2227e307012342769c0363db2da9cc3b4a4a37580ed` |
 | `safrs/attr_parse.py` | `62d1f29a795cbcea07b35aeb075880c64a96683567b2a03abc55b66d29f854f3` | `0eac94186d8251b01ed265e298fe13b1746fbc64a02093271e3d436acc388b2d` |
@@ -175,7 +178,7 @@ All changed/new tracked files under the primary `safrs/` package are listed belo
 | `safrs/runtime.py` | `new` | `9b269086a23d1dbb52bd3d173d669bcf57fe69a90d202317a093686bc7cb5f38` |
 | `safrs/safrs_api.py` | `a7a9a7aa8db161af667c4a2526b80e5601be02a472fdd51665ac788ebf236f80` | `db5c05d238fc5bdaf826592f3d318d08224b4f9c6ee1bacdaa06d58a6cf8f453` |
 | `safrs/safrs_init.py` | `5c807a1d529d31cfc3d3938b1496d0dfd6f96e49ac6efdd1ceed23d384b2193e` | `c1f68d47dbf453552ba40fa5177aa58bf087eda3cb10c96b0dd6a787fa7e4417` |
-| `safrs/safrs_types.py` | `7075f63a590119eb988072bd8bd82b7e97e186ec9e3cb675362843f608f15e5f` | `22213c33694c448508905cbbe074e59a6aa6b972004a8746295b9c9f560af95f` |
+| `safrs/safrs_types.py` | `7075f63a590119eb988072bd8bd82b7e97e186ec9e3cb675362843f608f15e5f` | `5a9e98726bdd71c92bf3bb4de4ed9e7c7174b4ae13a8f90d472971fdc97c0d25` |
 | `safrs/swagger_doc.py` | `df4e712acb11eba1badbc5401bfb0ad8d236a2df6d224b4e60b04798e9fb5280` | `f894fb993b89db753ea90221f0c3ba39975a834197329f943443f911cfd0636e` |
 | `safrs/tx.py` | `83e8901c91dba93b50d2058e9b10adb3f9ab3bc156199741860f9d98756cc02a` | `e4a6a1d3784c630192def2448f2ed11c632ab9dce5018c05e4f91cfd2906d474` |
 | `safrs/util.py` | `120036ccbd1a3a9214cf7249e770a305009439ae36dcefa702f477218fbfa9af` | `8c770305e61d84c022358a29c3a106a9a618cf1a7b98f5e83b4f72411ae0f163` |
@@ -184,6 +187,9 @@ All changed/new tracked files under the primary `safrs/` package are listed belo
 
 Newest first, including merge commits. Commit subjects are historical descriptions; final supported behavior is summarized in the release notes.
 
+- [`fee1cdb`](https://github.com/thomaxxl/safrs/commit/fee1cdb61e1aa5bb21a6dd1148b30e2b7501b461) Read SAFRS 3.2 JSONType data with a bounded data-only decoder and keep UTF-8 writes
+- [`0496dd8`](https://github.com/thomaxxl/safrs/commit/0496dd86fe550954850c6a3600e648a77dbd45de) Document 3.3.0 compatibility matrix and verified JSONType upgrade risk
+- [`cc3324e`](https://github.com/thomaxxl/safrs/commit/cc3324e771d80f68ebe8d92a036578828b6fd816) Document SAFRS 3.3.0 release candidate and changes since 3.2.0
 - [`1c73bff`](https://github.com/thomaxxl/safrs/commit/1c73bff3c3ed2bb39c8c4da358b9c97cd967f5c9) Lift FastAPI cap and test both FastAPI versions against both SQLAlchemy versions
 - [`70c53b4`](https://github.com/thomaxxl/safrs/commit/70c53b49bc0ed0201beba93a174778eb2e2e0299) Preserve FastAPI policy resolution and generator cleanup across router and dependency changes
 - [`009ce6e`](https://github.com/thomaxxl/safrs/commit/009ce6e67728b6eac70fefea7f22868073bd320e) Bound FastAPI to supported routing API and update Flask-Cors
@@ -275,8 +281,8 @@ Newest first, including merge commits. Commit subjects are historical descriptio
 ## Reproduce the repository comparison
 
 ```sh
-git diff --stat 3.2.0 1c73bff3c3ed2bb39c8c4da358b9c97cd967f5c9
-git diff --name-status 3.2.0 1c73bff3c3ed2bb39c8c4da358b9c97cd967f5c9
-git diff 3.2.0 1c73bff3c3ed2bb39c8c4da358b9c97cd967f5c9
-git log --oneline 3.2.0..1c73bff3c3ed2bb39c8c4da358b9c97cd967f5c9
+git diff --stat 3.2.0 fee1cdb61e1aa5bb21a6dd1148b30e2b7501b461 -- . ':(exclude)RELEASE_NOTES.md' ':(exclude)docs/changes-3.2.0-to-3.3.0.md'
+git diff --name-status 3.2.0 fee1cdb61e1aa5bb21a6dd1148b30e2b7501b461
+git diff 3.2.0 fee1cdb61e1aa5bb21a6dd1148b30e2b7501b461
+git log --oneline 3.2.0..fee1cdb61e1aa5bb21a6dd1148b30e2b7501b461
 ```

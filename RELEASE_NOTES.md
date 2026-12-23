@@ -1,16 +1,16 @@
 # SAFRS 3.3.0 release notes
 
 These notes compare the published PyPI **3.2.0** package with candidate
-`1c73bff3c3ed2bb39c8c4da358b9c97cd967f5c9`.
+`fee1cdb61e1aa5bb21a6dd1148b30e2b7501b461`.
 
-The comparison covers 87 commits and 120 changed tracked files. See the
+The comparison covers 90 commits and 122 changed files outside the release notes and inventory. See the
 [complete file and commit inventory](docs/changes-3.2.0-to-3.3.0.md).
 Flask and experimental FastAPI support already existed in 3.2.0.
 
-> **Before upgrading** — Applications with existing SAFRS `JSONType` data
-> need a migration. The new decoder cannot read legacy pickle-backed rows.
-> Review [storage changes](#writes-parsing-and-storage) and the
-> [upgrade checklist](#changed-defaults-and-upgrade-checklist) first.
+> **Before upgrading** — SAFRS 3.3.0 reads supported 3.2.0 `JSONType` rows
+> in place. Upgrade all readers before allowing 3.3.0 writes because 3.2.0
+> cannot read the new UTF-8 JSON format. Review the [storage limits](#jsontype-upgrades)
+> and [upgrade checklist](#changed-defaults-and-upgrade-checklist).
 
 ## Highlights
 
@@ -19,6 +19,8 @@ Flask and experimental FastAPI support already existed in 3.2.0.
 - Request-bound FastAPI SQLAlchemy sessions and commit-before-success handling.
 - Compatibility with SQLAlchemy 2.1.10 and FastAPI 0.168.4, with regression
   coverage for SQLAlchemy 2.0.48 and FastAPI 0.136.3.
+- Read existing `JSONType` values without running a pickle loader. New writes
+  use UTF-8 JSON.
 - Safer computed attributes, shared RPC contracts and richer generated schemas.
 - Bounded request complexity, stricter filters and safer diagnostics.
 - Relationship loading, scoped counts, nested include pagination and page-link fixes.
@@ -44,10 +46,10 @@ Flask and experimental FastAPI support already existed in 3.2.0.
 
 | FastAPI | SQLAlchemy 2.0.48 | SQLAlchemy 2.1.10 |
 | --- | ---: | ---: |
-| 0.136.3 | 845 passed | 845 passed |
-| 0.168.4 | 845 passed | 845 passed |
+| 0.136.3 | 873 passed | 873 passed |
+| 0.168.4 | 873 passed | 873 passed |
 
-Each combination passed 745 core tests, 58 performance tests, one LogicBank
+Each combination passed 773 core tests, 58 performance tests, one LogicBank
 integration test and 41 smoke fuzz tests. Installed-wheel imports and
 `pip check` passed in each environment. Both the wheel and source distribution
 passed `twine check --strict`. These results cover the local matrix only.
@@ -139,12 +141,34 @@ See [security hardening](docs/security-hardening.md) and
   substituting current/default values. FastAPI uses the shared SAFRS attribute
   parser and computed-attribute hooks. DateTime accepts a space separator;
   values such as `2024-02-29T01:02:03` now fail with 400.
-- `JSONType` changes from `PickleType` to a BLOB `TypeDecorator` storing UTF-8
-  JSON bytes. In a synthetic SQLite upgrade, a row written and read by 3.2.0
-  raised `UnicodeDecodeError` on 3.3.0. New rows round-tripped successfully.
-  There is no automatic conversion. Back up affected databases and rehearse
-  conversion on a copy before upgrading. Verify row counts and JSON values
-  before switching writers. Never unpickle untrusted data.
+
+### JSONType upgrades
+
+SAFRS 3.2.0 used SQLAlchemy's `PickleType` to store Python values in BLOB
+columns. Version 3.3.0 reads both legacy data and UTF-8 JSON in the same column.
+Reads leave stored bytes untouched. Inserts and explicit writes to the column
+store UTF-8 JSON. SQL NULL remains SQL NULL.
+
+The legacy reader accepts JSON values encoded with standard pickle protocols
+0–5, including nested lists and dictionaries with string keys. It disassembles
+the bytes and accepts only data operations. It never imports classes from the
+payload, calls reducers or runs a pickle loader. Unsupported objects, cycles,
+non-finite numbers and malformed records raise `ValueError`.
+
+Legacy inputs are limited to 16 MiB, 100 levels of nesting, 1,000,000 operations
+and 14,280 bits per integer. Expanded values also have a 1,000,000-node limit
+and a shared budget of 16,777,216 string characters and estimated integer digits.
+Repeated references count toward those budgets. These limits apply only to
+the legacy reader.
+
+Back up the database and test reads on a copy before upgrading. Check for
+custom picklers, non-JSON values and rows above the limits. No bulk rewrite
+is needed for supported rows. Stop 3.2.0 readers before enabling 3.3.0 writes
+and plan for data recovery if you need to roll back after writes begin.
+
+An SQLite upgrade test used 112 synthetic rows written by SAFRS 3.2.0 with
+its default settings and explicit protocols 0–5. It verified values and types,
+unchanged bytes after reads, and UTF-8 JSON on explicit updates.
 
 ## Computed attributes and RPCs
 
