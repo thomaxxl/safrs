@@ -1,13 +1,13 @@
 # SAFRS against JSON:API 1.2
 
-The [1.2 specification](https://jsonapi.org/format/1.2/#status) is a working draft. This comparison uses the text retrieved 2026-12-23 and SAFRS `a53a981`. Both adapters return `jsonapi.version = "1.0"`. The version string itself is not counted as a failure. The [version member](https://jsonapi.org/format/1.2/#document-jsonapi-object) describes the implementation's highest supported version.
+The [1.2 specification](https://jsonapi.org/format/1.2/#status) is a working draft. The original comparison used the text retrieved 2026-12-23 and SAFRS `a53a981`. The table includes the subsequent PATCH corrections. Both adapters return `jsonapi.version = "1.0"`. The version string itself is not counted as a failure. The [version member](https://jsonapi.org/format/1.2/#document-jsonapi-object) describes the implementation's highest supported version.
 
-**The highest priority is partial writes.** Both adapters returned 200 after a PATCH requesting a new title and a move from Author 1 to Author 2. A fresh GET with `include=author` showed the new title but still identified Author 1. Both also persisted the title when the requested author did not exist.
+**Resource PATCH now rejects partial writes.** On both adapters, a missing author returns 404. Changing an author through resource PATCH returns 403. Follow-up GETs confirm that neither the title nor the author changed. Send an attribute-only PATCH for attributes and use the dedicated relationship endpoint for linkage changes. These are separate transactions. The original observation at `a53a981` was HTTP 200 with only the title persisted.
 
 | In-process client | Checks | Passed | Failed |
 |---|---:|---:|---:|
-| Flask | 48 | 27 | 21 |
-| FastAPI | 48 | 25 | 23 |
+| Flask | 48 | 30 | 18 |
+| FastAPI | 48 | 28 | 20 |
 
 These counts describe individual probes. Several exercise the same rule. They are not a percentage of the specification implemented.
 
@@ -39,9 +39,10 @@ The check keys identify the exact observations in the report. Each link points t
 
 | Done | Check keys | Required behavior | Flask observed | FastAPI observed |
 |---|---|---|---|---|
-| [ ] | `replace` | [Replace supplied relationship](https://jsonapi.org/format/1.2/#crud-updating-resource-relationships) together with title or reject the update | 200, only title changed | 200, only title changed |
-| [ ] | `atomic` | [Preserve title on invalid update](https://jsonapi.org/format/1.2/#crud) | B became New | B became New |
-| [ ] | `create-ref`, `patch-ref` | [POST](https://jsonapi.org/format/1.2/#crud-creating-responses-404) and [PATCH](https://jsonapi.org/format/1.2/#crud-updating-responses-404) referencing absent Author 99 return 404 | 201, 200 | 201, 200 |
+| [x] | `replace` | [Replace supplied relationship](https://jsonapi.org/format/1.2/#crud-updating-resource-relationships) together with title or reject the update | 403, unchanged | 403, unchanged |
+| [x] | `atomic` | [Preserve title on invalid update](https://jsonapi.org/format/1.2/#crud) | B unchanged | B unchanged |
+| [x] | `patch-ref` | [PATCH](https://jsonapi.org/format/1.2/#crud-updating-responses-404) referencing absent Author 99 returns 404 | 404 | 404 |
+| [ ] | `create-ref` | [POST](https://jsonapi.org/format/1.2/#crud-creating-responses-404) referencing absent Author 99 returns 404 | 201 | 201 |
 | [ ] | `client-id` | [Reject client UUID with 403](https://jsonapi.org/format/1.2/#crud-creating-client-ids) when client IDs are disabled | 201 | 201 |
 | [ ] | `create-type` | [POST Author to books returns 409](https://jsonapi.org/format/1.2/#crud-creating-responses-409) | 400 | 400 |
 | [ ] | `patch-type`, `patch-id` | [PATCH type or ID conflict returns 409](https://jsonapi.org/format/1.2/#crud-updating-responses-409) | 403, 400 | 400, 400 |
@@ -59,7 +60,7 @@ The check keys identify the exact observations in the report. Each link points t
 
 ## Implementation notes
 
-* [Flask PATCH](../../safrs/jsonapi.py#L455) and [FastAPI PATCH](../../safrs/fastapi/api.py#L3184) pass attributes to `_s_patch`. The requests above send the relationship separately in `data.relationships.author.data`. [Flask POST](../../safrs/jsonapi.py#L611) handles relationship input separately. The observed POST and PATCH failures do not establish a shared root cause.
+* Flask and FastAPI both call [validate_patch_relationships](../../safrs/base.py) before updating attributes. Omitted linkage and unchanged authorized identifiers are accepted. Nested POST creation uses a separate path and retains its previous behavior.
 * [Shared serialization](../../safrs/base.py#L2095) initializes empty linkage before checking inclusion. Compare the same Book with and without `?include=author`. [FastAPI field parsing](../../safrs/fastapi/api.py#L1954) treats an empty fieldset as unrestricted.
 * [FastAPI sorting](../../safrs/fastapi/api.py#L2572) skips unresolved terms. [Creation](../../safrs/fastapi/api.py#L3109) constructs Location separately from the resource link. [SAFRSBase](../../safrs/base.py#L724) disables client-generated IDs by default.
 

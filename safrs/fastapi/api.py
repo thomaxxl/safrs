@@ -13,6 +13,7 @@ import anyio
 from safrs import tx
 from safrs.base import (
     check_relationship_write_permission,
+    validate_patch_relationships,
     model_has_resource_authorization,
     run_instance_access_check,
 )
@@ -3182,6 +3183,7 @@ class SafrsFastAPI:
 
                 obj = Model.get_instance(object_id)
                 self._note_write(Model)
+                validate_patch_relationships(obj, data.get("relationships", {}))
                 obj = obj._s_patch(**attrs)
                 self._authorize_instance_response(Model, obj, request)
                 self._parse_include_paths(Model, request)

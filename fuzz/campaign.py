@@ -166,5 +166,6 @@ def test_invalid_relationship_does_not_partially_write(backend, rank):
             "relationships": {"pages": {"data": [{"type": "Leaf", "id": "999999"}]}},
         })
         _, after = request(client, "/volumes/11/?include=pages")
-        assert 400 <= status < 500
+        assert status == 404
         assert after["data"]["attributes"] == before["data"]["attributes"]
+        assert after["data"]["relationships"]["pages"]["data"] == before["data"]["relationships"]["pages"]["data"]

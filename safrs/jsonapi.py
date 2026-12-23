@@ -459,6 +459,7 @@ class SAFRSRestAPI(Resource):
         instance = self._parse_target_data(data)
         if not instance:
             raise ValidationError("No instance with ID")
+        _safrs_base.validate_patch_relationships(instance, data.get("relationships", {}))
         instance._s_patch(**attributes)
 
         return instance

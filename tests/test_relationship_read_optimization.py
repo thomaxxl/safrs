@@ -839,3 +839,43 @@ def test_relationship_pagination_malformed_nested_http(read_harness, field):
     indices = [1] if field in ("number", "size") else [3, 4]
     notes = sorted(int(row["id"]) for row in doc["included"] if row["type"] == ReadNote._s_type)
     assert notes == [child * 10 + index for child in (3, 4) for index in indices]
+
+
+@pytest.mark.parametrize("ids,status", [
+    (["11", "999999"], 404),
+    (["11", "21"], 403),
+    (["11", ""], 400),
+    (["11"], 403),
+    ([], 403),
+    (["11", "12", "13", "14", "15"], 200),
+])
+def test_resource_patch_checks_linkage_before_changing_attributes(read_harness, monkeypatch, ids, status):
+    path = "/read_opt_child/1"
+    before = read_harness.get(path, {"include": "notes"})[0]["data"]
+    data = {
+        "type": before["type"], "id": "1",
+        "attributes": {"name": "new-name"},
+        "relationships": {"notes": {"data": [{"type": ReadNote._s_type, "id": i} for i in ids]}},
+    }
+    checked = []
+
+    def authorize(note, action):
+        checked.append((note.id, action))
+        return note.id != 21
+
+    monkeypatch.setattr(ReadNote, "_s_check_instance_access", authorize)
+    if read_harness.backend == "flask":
+        path += "/"
+    response = Context().run(
+        read_harness.client.patch, path, json={"data": data},
+        headers={"Content-Type": "application/vnd.api+json"},
+    )
+    assert response.status_code == status, response.get_data() if read_harness.backend == "flask" else response.content
+    if "21" in ids:
+        assert (21, "read") in checked
+    after = read_harness.get("/read_opt_child/1", {"include": "notes"})[0]["data"]
+    assert after["relationships"]["notes"]["data"] == before["relationships"]["notes"]["data"]
+    assert after["attributes"]["name"] == ("new-name" if status == 200 else before["attributes"]["name"])
+    if status == 200:
+        with read_harness.engine.begin() as conn:
+            conn.execute(ReadChild.__table__.update().where(ReadChild.id == 1).values(name=before["attributes"]["name"]))

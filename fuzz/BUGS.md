@@ -3,7 +3,13 @@
 Tested SAFRS 9119cfc plus the fuzz-only changes in this directory on
 2026-12-23. Framework files were unchanged.
 
-## Missing relationship targets return success and allow partial writes
+## Resolved · Missing relationship targets allowed partial PATCH writes
+
+Both adapters now check supplied relationship identifiers before applying resource attributes. The example below returns 404. The regression checks the attributes and page identifiers on a fresh GET. Unsupported replacements return 403 without changing the resource. Use the existing relationship endpoint for a replacement. Attribute-only requests and unchanged authorized linkage remain supported.
+
+The Docker smoke profile passed all 41 tests after the fix, including the original property on Flask and FastAPI. The deep campaign below describes the earlier revision and has not been rerun.
+
+### Original reproduction
 
 Reproduced on Flask and FastAPI with the synthetic Shelf, Volume and Leaf
 models in http_properties.py. This also extends the existing JSON:API audit's
@@ -20,8 +26,7 @@ showed rank 0 while the original four pages remained. The relationship
 replacement was not applied, while the attribute update persisted.
 
 Expected behavior is a controlled client error and an unchanged resource.
-The strict property remains failing on both adapters. No expected-failure
-marker or framework fix was introduced.
+The strict property failed on both adapters before the fix. It remains enabled.
 
 Reproduce from the Docker test launcher directory
 

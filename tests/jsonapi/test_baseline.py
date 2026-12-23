@@ -12,7 +12,7 @@ SHARED = set("""
 accept-charset accept-ext post-charset post-ext query
 fields-title fields-empty included-fields inline-author inline-books
 self-author self-books self-unassigned client-id create-type patch-type
-patch-id create-ref patch-ref atomic replace
+patch-id create-ref
 """.split())
 
 

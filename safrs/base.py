@@ -641,6 +641,85 @@ def check_relationship_write_permission(instance: Any, relationship_name: str) -
         reject_current_relationship_mutation(instance.__class__, relationship.mapper.class_)
 
 
+def _patch_linkage_ids(target: Any, identifiers: list[Any]) -> set[str]:
+    """Resolve existing identifiers only, using the target's read scope."""
+    requested = set()
+    for item in identifiers:
+        if (
+            not isinstance(item, dict)
+            or item.get("type") != target._s_type
+            or not isinstance(item.get("id"), str)
+            or not item["id"]
+            or "attributes" in item
+            or "relationships" in item
+        ):
+            raise ValidationError("Invalid relationship identifier")
+        try:
+            scoped = target._s_query_scope(target._s_get_instance_by_id(item["id"]))
+            row = next(iter(scoped), None)
+        except OverflowError as exc:
+            raise IntegerOverflowError("Invalid relationship identifier") from exc
+        if row is None:
+            raise NotFoundError()
+        run_instance_access_check(target, row, "read")
+        requested.add(row.jsonapi_id)
+    return requested
+
+
+def validate_patch_relationships(parent: Any, relationships: Any) -> None:
+    """Accept echoed linkage, but never silently discard a replacement.
+
+    Resource PATCH updates attributes. Keep replacement on the relationship
+    route with its own link/unlink policies, separate from POST's nested upserts.
+    """
+    from .relationship_read import relationship_query
+
+    if not isinstance(relationships, dict):
+        raise ValidationError("Invalid relationships object")
+    for name, value in relationships.items():
+        if not isinstance(value, dict):
+            raise ValidationError("Invalid relationship object")
+        if "data" not in value:
+            if "links" in value or "meta" in value:
+                continue
+            raise ValidationError("Missing relationship data")
+        rel = getattr(parent, "_s_relationships", {}).get(name)
+        if rel is None:
+            raise ValidationError("Unknown relationship")
+        check_relationship_write_permission(parent, name)
+        if rel.viewonly or rel.lazy in ("raise", "raise_on_sql", "noload", "write_only"):
+            raise UnAuthorizedError("Relationship cannot be replaced on resource PATCH")
+        run_relationship_read_access_check(rel)
+        target = rel.mapper.class_
+        ctx = maybe_jsonapi_context()
+        if ctx is not None and ctx.operation_authorizer is not None:
+            ctx.operation_authorizer(target, "read")
+        else:
+            run_model_operation_access_check(target, "read")
+
+        data = value["data"]
+        if rel.uselist:
+            if not isinstance(data, list):
+                raise ValidationError("Expected an array of relationship identifiers")
+            limit = int(get_config("MAX_BULK_ITEMS") or 0)
+            if limit > 0 and len(data) > limit:
+                raise ValidationError("Too many relationship identifiers")
+            requested = _patch_linkage_ids(target, data)
+            # One extra member proves a mismatch without materializing a large collection.
+            members = relationship_query(parent, rel)
+            if members is None:
+                members = getattr(parent, name)
+            if isinstance(members, Query):
+                members = members.limit(len(requested) + 1)
+            existing = {row.jsonapi_id for row in members}
+        else:
+            requested = _patch_linkage_ids(target, [] if data is None else [data])
+            current = getattr(parent, name)
+            existing = set() if current is None else {current.jsonapi_id}
+        if requested != existing:
+            raise UnAuthorizedError("Use the relationship endpoint to replace linkage")
+
+
 def model_has_resource_authorization(model: Any) -> bool:
     """Return whether collection metadata requires per-resource checks."""
     hook_owner = next(
