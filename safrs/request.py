@@ -109,18 +109,21 @@ class SAFRSRequest(Request):
             page_offset = page_number * page_size
         return page_offset
 
+    def _relationship_page(self, rel_name: str) -> tuple[int, int] | None:
+        """Convert a complete, one-based relationship page to offset and limit."""
+        number = self.args.get(f"page[{rel_name}][number]", type=int)
+        size = self.args.get(f"page[{rel_name}][size]", type=int)
+        if number is None or size is None or number < 1 or size < 1:
+            return None
+        return (number - 1) * size, size
+
     def get_page_offset(self: Any, rel_name: Any) -> Any:
-        """
-        get the page offset for the included relationship resource
-        :param rel_name: name of the relationship
-        :return: page offset for included resources
-        """
-        page_offset = self.args.get(f"page[{rel_name}][offset]", 0, type=int)
-        if page_offset == 0 and "page[{rel_name}][number]" in self.args and "page[{rel_name}][size]" in self.args:
-            page_size = self.args.get("page[{rel_name}][size]", type=int)
-            page_number = self.args.get("page[{rel_name}][number]", type=int) - 1
-            page_offset = page_number * page_size
-        return page_offset
+        """An explicit relationship offset takes precedence, including zero."""
+        offset = self.args.get(f"page[{rel_name}][offset]", type=int)
+        if offset is not None:
+            return offset
+        page = self._relationship_page(rel_name)
+        return page[0] if page else 0
 
     @property
     def page_limit(self: Any) -> Any:
@@ -135,10 +138,11 @@ class SAFRSRequest(Request):
         return page_limit
 
     def get_page_limit(self: Any, rel_name: Any) -> Any:
-        page_limit = self.args.get(f"page[{rel_name}][limit]", self.page_limit, type=int)
-        if "page[{rel_name}][number]" in self.args and "page[{rel_name}][size]" in self.args:
-            return self.args.get("page[{rel_name}][size]", type=int)
-        return page_limit
+        limit = self.args.get(f"page[{rel_name}][limit]", type=int)
+        if limit is not None:
+            return limit
+        page = self._relationship_page(rel_name)
+        return page[1] if page else self.page_limit
 
     @property
     def is_bulk(self: Any) -> Any:

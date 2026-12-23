@@ -123,19 +123,31 @@ def test_relationship_pagination_offset_and_size_are_independent():
     assert (req.get_page_offset("books"), req.get_page_limit("books")) == (0, 7)
 
 
-class ParentPaginationUsed(AssertionError):
-    """The Flask request helper ignored the named relationship's number and size."""
-
-
-@pytest.mark.xfail(strict=True, raises=ParentPaginationUsed, reason="Flask checks literal {rel_name} keys")
 def test_relationship_number_and_size_override_parent_pagination():
     req = SAFRSRequest.from_values(query_string={
         "page[number]": "2", "page[size]": "5", "page[books][number]": "3", "page[books][size]": "7",
     })
     actual = req.get_page_offset("books"), req.get_page_limit("books")
-    if actual == (0, 5):
-        raise ParentPaginationUsed(actual)
     assert actual == (14, 7)
+    assert (req.page_offset, req.page_limit) == (5, 5)
+    assert (req.get_page_offset("authors"), req.get_page_limit("authors")) == (0, 5)
+
+
+@pytest.mark.parametrize("params,expected", [
+    ({"number": "3"}, (0, 5)),
+    ({"size": "7"}, (0, 5)),
+    ({"number": "bad", "size": "7"}, (0, 5)),
+    ({"number": "3", "size": "bad"}, (0, 5)),
+    ({"number": "0", "size": "7"}, (0, 5)),
+    ({"number": "3", "size": "-1"}, (0, 5)),
+    ({"number": "1", "size": "7"}, (0, 7)),
+    ({"number": "3", "size": "7", "offset": "0", "limit": "4"}, (0, 4)),
+])
+def test_relationship_page_fallback_and_explicit_values(params, expected):
+    query = {"page[limit]": "5"}
+    query.update({f"page[books][{key}]": value for key, value in params.items()})
+    req = SAFRSRequest.from_values(query_string=query)
+    assert (req.get_page_offset("books"), req.get_page_limit("books")) == expected
 
 
 def test_successful_write_checks_run_once_per_row_and_action():
