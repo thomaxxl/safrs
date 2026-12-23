@@ -1,0 +1,4 @@
+interface:
+  display_name: "SAFRS API Design"
+  short_description: "Design and review SAFRS resources and relationships"
+  default_prompt: "Use $safrs-api-design to review my SAFRS models, relationships, and access rules against the requests my clients need."

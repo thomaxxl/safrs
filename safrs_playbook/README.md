@@ -14,6 +14,8 @@ Open [the admin](http://127.0.0.1:5173/) and choose **Orders → Office supplies
 
 Requires Bash, Git, curl, Python 3.12, Node.js 22.12+ and npm. The example uses synthetic data and has no authentication. Keep it on loopback.
 
+When extending the app, use the [SAFRS API design skill](../skills/safrs-api-design/SKILL.md) to choose between a resource, relationship, computed attribute and RPC. For example, try `$safrs-api-design Review how Order.lines is loaded and how Order.submit should be authorized.`
+
 | Task | Reference |
 | --- | --- |
 | Install, run, test, change ports | [Quickstart](docs/quickstart.md) |
