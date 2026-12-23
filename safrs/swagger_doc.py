@@ -14,6 +14,8 @@ from safrs.errors import SystemValidationError
 from safrs.config import is_debug
 import safrs
 from . import api_doc as _api_doc
+from .util import column_python_type
+from .rpc import is_reserved_rpc_query_param
 from safrs.jsonapi_attr import is_jsonapi_attr, jsonapi_attr_is_read_only, jsonapi_attr_is_write_only
 from typing import Any, Callable, Dict, List, Optional, Union, cast
 
@@ -89,7 +91,7 @@ def encode_schema(obj: Any) -> Any:
         try:
             result = json.loads(json.dumps(obj, cls=cast(Any, flask.current_app).json_encoder))
         except Exception as exc:
-            safrs.log.warning(f"Json encoding failed for {obj}, type {type(obj)} ({exc})")
+            safrs.log.warning("JSON encoding failed for type %s (%s)", type(obj).__name__, type(exc).__name__)
             result = str(obj)
 
     return result
@@ -125,6 +127,8 @@ def schema_from_object(name: Any, object: Any) -> Any:
                 properties[k] = {"example": v, "type": "boolean"}
             elif isinstance(v, int):
                 properties[k] = {"example": v, "type": "integer"}
+            elif isinstance(v, float):
+                properties[k] = {"example": v, "type": "number"}
             elif isinstance(v, dict):
                 properties[k] = {
                     "type": "object",
@@ -143,9 +147,9 @@ def schema_from_object(name: Any, object: Any) -> Any:
             elif v is None:
                 # swagger doesn't allow null values
                 properties[k] = {"example": "", "type": "string"}
-            else:  # isinstance(object, datetime.datetime):
-                properties = {"example": str(k), "type": "string"}
-                safrs.log.warning("Invalid schema object type %s", type(object))
+            else:
+                properties[k] = {"example": "", "type": "string"}
+                safrs.log.warning("Invalid schema property type %s", type(v))
     else:
         raise SystemValidationError(f"Invalid schema object type {type(object)}")
 
@@ -200,7 +204,7 @@ def _resource_identifier_schema(resource_type: Optional[str] = None) -> dict[str
 
 def _safe_column_python_type(column: Column) -> Any:
     try:
-        return column.type.python_type
+        return column_python_type(column)
     except Exception:
         return None
 
@@ -288,7 +292,8 @@ def _attributes_schema_for_model(cls: Any, for_patch: bool) -> dict[str, Any]:
     properties: dict[str, Any] = {}
     required: list[str] = []
 
-    for attr_name, attr in cls._s_jsonapi_attrs.items():
+    attrs = getattr(cls, "_s_jsonapi_writable_attrs", cls._s_jsonapi_attrs)
+    for attr_name, attr in attrs.items():
         if isinstance(attr, Column):
             properties[attr_name] = _column_schema(attr)
             if not for_patch and _is_required_create_column(attr):
@@ -376,7 +381,8 @@ def _find_method_on_class(cls: Any, method_name: Any) -> Any:
 
 
 def _populate_post_method_fields(cls: Any, method: Any, method_name: Any, http_method: Any, fields: dict[str, Any], rest_doc: dict[str, Any]) -> list[Any]:
-    parameters = rest_doc.get("parameters", [])
+    # GET and POST share the decorator metadata, but each operation owns its parameters.
+    parameters = [dict(param) for param in rest_doc.get("parameters", [])]
     method_args = rest_doc.get("args", [])
     if method_args and isinstance(method_args, dict) and http_method == "post":
         if getattr(method, "valid_jsonapi", True):
@@ -407,12 +413,28 @@ def _populate_undocumented_method_fields(method: Any, cls: Any, method_name: Any
     if not f_args or http_method == "options":
         return
     safrs.log.warning(f'No documentation for method "{method_name}"')
-    f_defaults: list[Any] = list(inspect.getfullargspec(method).defaults or [])
-    if f_args and f_args[0] in ("cls", "self"):
-        f_args = f_args[1:]
-    args = dict(zip(f_args, f_defaults))
+    # Python aligns positional defaults with the final positional parameters.
+    defaults = inspect.getfullargspec(method).defaults or ()
+    args = dict(zip(f_args[len(f_args) - len(defaults):], defaults))
     if getattr(method, "valid_jsonapi", True):
         fields["meta"] = jsonapi_rpc_meta_schema(args)
+
+
+def _append_rpc_query_parameters(cls: Any, method_name: str, method: Any, parameters: list[Any]) -> None:
+    """Describe the named arguments Flask can bind from query strings."""
+    declared = {param["name"]: param for param in parameters if param["in"] == "query"}
+    static = isinstance(inspect.getattr_static(cls, method_name), staticmethod)
+    for index, arg in enumerate(inspect.signature(method).parameters.values()):
+        if index == 0 and not static and arg.kind in (arg.POSITIONAL_ONLY, arg.POSITIONAL_OR_KEYWORD):
+            continue  # Bound instance or class.
+        if arg.kind not in (arg.POSITIONAL_OR_KEYWORD, arg.KEYWORD_ONLY) or is_reserved_rpc_query_param(arg.name):
+            continue
+        required = arg.default is inspect.Parameter.empty
+        if arg.name in declared:
+            declared[arg.name].setdefault("required", required)
+        else:
+            # Defaults may contain private values and are never copied into the spec.
+            parameters.append({"name": arg.name, "in": "query", "type": "string", "required": required})
 
 
 def _normalize_parameters(parameters: list[Any]) -> None:
@@ -480,6 +502,8 @@ def get_swagger_doc_arguments(cls: Any, method_name: Any, http_method: Any) -> A
         _populate_undocumented_method_fields(method, cls, method_name, http_method, f_args, fields)
 
     _normalize_parameters(parameters)
+    if http_method == "get":
+        _append_rpc_query_parameters(cls, method_name, method, parameters)
 
     return parameters, fields, description, method
 
@@ -588,6 +612,11 @@ def swagger_doc(cls: Any, tags: Any=None) -> Any:
                 }
             )
             responses[HTTPStatus.CREATED.value] = {"schema": inst_sample_data, "description": HTTPStatus.CREATED.description}
+            if cls._s_upsert and cls.allow_client_generated_ids:
+                responses[HTTPStatus.OK.value] = {
+                    "schema": inst_sample_data,
+                    "description": "Existing resource updated by upsert",
+                }
 
         elif http_method == "delete":
             _, responses = cls._s_get_swagger_doc(http_method)
@@ -785,8 +814,6 @@ def swagger_method_doc(cls: Any, method_name: Any, tags: Any=None) -> Any:
         parameters, fields, description, method = get_swagger_doc_arguments(cls, method_name, http_method=func.__name__)
 
         if func.__name__ != "get":
-            # Retrieve the swagger schemas for the jsonapi_rpc methods from the docstring
-            parameters, fields, description, method = get_swagger_doc_arguments(cls, method_name, http_method=func.__name__)
             model_name = f"{func.__name__}_{cls.__name__}_{method_name}"
             parameters.append(
                 {
@@ -863,7 +890,7 @@ def apply_fstring(swagger_obj: Any, vars: Any, k: Any=None) -> Any:
         try:
             result = swagger_obj.format(**vars)
         except Exception as exc:
-            safrs.log.error(f"Failed to format ({exc})")
+            safrs.log.error("Failed to format documentation (%s)", type(exc).__name__)
         return result
     elif isinstance(swagger_obj, list):
         for i in swagger_obj:

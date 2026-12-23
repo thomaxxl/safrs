@@ -2,6 +2,16 @@
 from typing import Any
 
 
+def column_python_type(column: Any) -> Any:
+    """Return a concrete SQLAlchemy column type, or None for unknown types."""
+    try:
+        python_type = getattr(column.type, "python_type", None)
+    except NotImplementedError:  # SQLAlchemy 2.0
+        return None
+    # SQLAlchemy 2.1 returns object for unknown types. It is not a converter.
+    return None if python_type is object else python_type
+
+
 class ClassPropertyDescriptor:
     """
     ClassPropertyDescriptor

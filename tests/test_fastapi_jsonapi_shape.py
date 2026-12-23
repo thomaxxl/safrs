@@ -3,6 +3,7 @@ from __future__ import annotations
 from copy import deepcopy
 import json
 from typing import Any
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import safrs
 from fastapi import APIRouter, FastAPI, Request
@@ -84,7 +85,7 @@ def test_encode_resource_includes_links_and_relationships() -> None:
     assert payload_sparse["attributes"] == {"Id": 10248}
 
 
-def test_pagination_links_match_flask_style() -> None:
+def test_pagination_links_stop_at_last_nonempty_page() -> None:
     api = SafrsFastAPI(FastAPI(), prefix="/api")
     request = _request(
         "/api/Order/",
@@ -95,9 +96,52 @@ def test_pagination_links_match_flask_style() -> None:
 
     assert links["self"] == "/api/Order/?include=Customer,Employee&page[offset]=0&page[limit]=1"
     assert links["next"] == "/api/Order/?include=Customer,Employee&page[offset]=1&page[limit]=1"
-    assert links["last"] == "/api/Order/?include=Customer,Employee&page[offset]=830&page[limit]=1"
+    assert links["last"] == "/api/Order/?include=Customer,Employee&page[offset]=829&page[limit]=1"
     assert "first" not in links
     assert "prev" not in links
+
+
+def test_pagination_links_edge_counts_preserve_query_and_drop_stale_paging() -> None:
+    api = SafrsFastAPI(FastAPI(), prefix="/api")
+    preserved = {
+        "sort": "ShipName,-Id",
+        "filter": '[{"name": "ShipName", "op": "eq", "value": "VINET"}]',
+        "fields[Order]": "Id,ShipName",
+        "include": "Customer,Employee",
+    }
+    stale = {"page[number]": "3", "page[size]": "7"}
+    request = _request("/api/Order/", urlencode({**preserved, **stale}))
+
+    def _check(link: str, expected_offset: str) -> None:
+        split = urlsplit(link)
+        assert split.path == "/api/Order/"
+        parts = parse_qs(split.query, keep_blank_values=True)
+        for key, value in preserved.items():
+            assert parts.get(key) == [value]
+        for key in stale:
+            assert key not in parts
+        assert parts["page[offset]"] == [expected_offset]
+        assert parts["page[limit]"] == ["2"]
+
+    for count in (0, 1, 5, 6):
+        offset_links = api._pagination_links(request, count=count, page_offset=0, limit=2)
+        last_offset = max(count - 1, 0) // 2 * 2
+        expected_keys = {"self", "next", "last"} if count > 2 else {"self"}
+        assert set(offset_links) == expected_keys
+        _check(offset_links["self"], "0")
+        if "next" in offset_links:
+            _check(offset_links["next"], "2")
+        if "last" in offset_links:
+            _check(offset_links["last"], str(last_offset))
+
+        last_links = api._pagination_links(request, count=count, page_offset=last_offset, limit=2)
+        expected_last_keys = {"self", "first", "prev"} if last_offset > 0 else {"self"}
+        assert set(last_links) == expected_last_keys
+        _check(last_links["self"], str(last_offset))
+        if "first" in last_links:
+            _check(last_links["first"], "0")
+        if "prev" in last_links:
+            _check(last_links["prev"], str(last_offset - 2))
 
 
 def test_jsonapi_data_response_uses_shared_formatter() -> None:

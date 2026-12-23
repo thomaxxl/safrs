@@ -7,6 +7,7 @@ from fastapi.encoders import jsonable_encoder
 from pydantic import ConfigDict, Field, create_model
 
 from safrs.jsonapi_attr import is_jsonapi_attr, jsonapi_attr_is_read_only, jsonapi_attr_is_write_only
+from safrs.util import column_python_type
 from .jsonapi_primitives import PermissiveModel
 
 _SWAGGER_TYPE_MAP = {
@@ -24,13 +25,8 @@ def _normalize_python_type(py_type: Any) -> Any:
 
 
 def _safe_python_type(column_or_attr: Any) -> Any:
-    col_type = getattr(column_or_attr, "type", None)
-    if col_type is None:
-        return Any
     try:
-        py_type = getattr(col_type, "python_type", Any)
-    except NotImplementedError:
-        return Any
+        py_type = column_python_type(column_or_attr)
     except Exception:
         return Any
     if py_type is None:
@@ -93,7 +89,9 @@ def _attribute_field_info(column_or_attr: Any, *, writable_only: bool = False) -
 
 def _field_definitions(Model: Type[Any], *, writable_only: bool = False) -> Dict[str, Tuple[Any, Any]]:
     fields: Dict[str, Tuple[Any, Any]] = {}
-    attrs = getattr(Model, "_s_jsonapi_attrs", {})
+    attrs = getattr(Model, "_s_jsonapi_writable_attrs", None) if writable_only else None
+    if attrs is None:
+        attrs = getattr(Model, "_s_jsonapi_attrs", {})
     for attr_name, column_or_attr in attrs.items():
         if writable_only and not _is_writable_attribute(column_or_attr):
             continue

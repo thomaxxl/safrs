@@ -15,9 +15,10 @@ State storage backends:
 from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping
+from contextlib import contextmanager
 from contextvars import ContextVar, Token
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
 _SESSION_ACTIVE_KEY = "_safrs_uow_active"
 _SESSION_WRITES_KEY = "_safrs_writes_seen"
@@ -34,12 +35,49 @@ class _TxState:
 _TX_STATE: ContextVar[_TxState] = ContextVar("safrs_tx_state", default=_TxState())
 
 
+@dataclass
+class _SessionBinding:
+    session: Any
+
+
+_BINDING: ContextVar[Optional[_SessionBinding]] = ContextVar("safrs_session", default=None)
+
+
+@contextmanager
+def _bind_session(session: Any) -> Iterator[None]:
+    if session is None:
+        raise TypeError("session_factory must return a session")
+    binding = _SessionBinding(session)
+    token = _BINDING.set(binding)
+    try:
+        yield
+    finally:
+        # Copied contexts must not reopen a closed session or fall back to another app.
+        binding.session = None
+        _BINDING.reset(token)
+
+
+def has_bound_session() -> bool:
+    """Whether the current context belongs to a factory-backed request."""
+    return _BINDING.get() is not None
+
+
+def current_session() -> Any:
+    """Resolve the request session, retaining the legacy Flask/global fallback."""
+    binding = _BINDING.get()
+    if binding is None:
+        from .runtime import get_db
+
+        return get_db().session
+    if binding.session is None:
+        raise RuntimeError("The SAFRS request session has expired")
+    return binding.session
+
+
 def _active_session_state() -> Optional[MutableMapping[str, Any]]:
     """Return active request state stored on the SQLAlchemy session."""
     try:
-        import safrs
-
-        session = safrs.DB.session
+        session = current_session()
     except Exception:
         return None
 

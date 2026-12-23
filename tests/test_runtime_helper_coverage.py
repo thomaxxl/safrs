@@ -48,36 +48,29 @@ def test_integrity_logging_can_exit_without_inspecting_exception(monkeypatch):
     errors.log_integrity_error_details(ExplosiveException())
 
 
-def test_user_facing_error_classes_cover_debug_and_hidden_messages(monkeypatch):
-    monkeypatch.setattr(errors.NotFoundError, "message", "NotFoundError ")
-    monkeypatch.setattr(errors, "is_debug", lambda: False)
-    not_found = errors.NotFoundError("secret")
-    assert errors.HIDDEN_LOG in not_found.message
+@pytest.mark.parametrize("level", [logging.WARNING, logging.DEBUG])
+def test_user_facing_errors_redact_private_messages_at_all_log_levels(caplog, level):
+    marker = "private-error-marker"
+    with caplog.at_level(level, logger=safrs.log.name):
+        for error_type, status, expected in (
+            (errors.NotFoundError, 404, "NotFoundError Resource not found"),
+            (errors.UnAuthorizedError, 403, "Authorization Error: Access denied"),
+            (errors.GenericError, 500, "Generic Error: Internal Server Error"),
+            (errors.SystemValidationError, 400, "Validation Error: Invalid server configuration"),
+        ):
+            error = error_type(marker)
+            assert error.status_code == status
+            assert error.message == expected
+        auth = errors.UnAuthorizedError(marker, status_code=401)
+        assert auth.status_code == 401
+        assert auth.message == "Authorization Error: Access denied"
 
-    monkeypatch.setattr(errors.UnAuthorizedError, "message", "Authorization Error: ")
-    hidden_auth = errors.UnAuthorizedError("secret", status_code=401)
-    assert hidden_auth.status_code == 401
-    assert errors.HIDDEN_LOG in hidden_auth.message
+    assert "Authorization denied" in caplog.messages
+    assert marker not in caplog.text
 
-    monkeypatch.setattr(errors.UnAuthorizedError, "message", "Authorization Error: ")
-    monkeypatch.setattr(errors, "is_debug", lambda: True)
-    visible_auth = errors.UnAuthorizedError("visible")
-    assert "visible" in visible_auth.message
-
-    monkeypatch.setattr(errors.GenericError, "message", "Generic Error: ")
-    monkeypatch.setattr(errors, "_current_request_url", lambda: None)
-    visible_generic = errors.GenericError("details")
-    assert "details" in visible_generic.message
-
-    monkeypatch.setattr(errors.GenericError, "message", "Generic Error: ")
-    monkeypatch.setattr(errors, "is_debug", lambda: False)
-    hidden_generic = errors.GenericError("secret")
-    assert errors.HIDDEN_LOG in hidden_generic.message
-
-    monkeypatch.setattr(errors.IntegerOverflowError, "message", "Integer Overflow Error: ")
     overflow = errors.IntegerOverflowError("too large", status_code=422)
     assert overflow.status_code == 422
-    assert overflow.message.endswith("too large")
+    assert overflow.message == "Integer Overflow Error: too large"
 
 
 def test_jsonapi_context_low_level_defaults_and_sparse_candidates():

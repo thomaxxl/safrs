@@ -3,6 +3,8 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
+from packaging.requirements import Requirement
+
 
 def test_pyproject_exposes_fastapi_and_flask_extras() -> None:
     pyproject_path = Path("pyproject.toml")
@@ -12,9 +14,15 @@ def test_pyproject_exposes_fastapi_and_flask_extras() -> None:
 
     assert "fastapi" in extras
     assert "flask" in extras
-    assert "fastapi[standard]>=0.135.1" in extras["fastapi"]
+    fastapi, = (Requirement(dep) for dep in extras["fastapi"] if Requirement(dep).name == "fastapi")
+    assert fastapi.extras == {"standard"}
+    assert ">=0.135.1" in {str(spec) for spec in fastapi.specifier}
+    for version in ("0.135.1", "0.136.3", "0.168.4"):
+        assert version in fastapi.specifier
+    assert fastapi in {Requirement(dep) for dep in base_deps}
+    for group in ("all", "dev", "test"):
+        assert fastapi in {Requirement(dep) for dep in extras[group]}
     assert "flask-restful-swagger-2>=0.35" in extras["flask"]
-    assert "fastapi[standard]>=0.135.1" in base_deps
     assert "flask-restful-swagger-2>=0.35" in base_deps
 
 

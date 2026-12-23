@@ -109,3 +109,42 @@ def test_swagger_fields_exclude_write_only_jsonapi_attrs() -> None:
 
     fields_param = _SwaggerFieldResource.get_swagger_fields()
     assert fields_param["default"] == "name"
+
+
+def test_rpc_get_parameters_follow_signature_without_exposing_defaults() -> None:
+    from safrs import jsonapi_rpc
+    from safrs.swagger_doc import get_swagger_doc_arguments
+
+    class Model:
+        @classmethod
+        @jsonapi_rpc(http_methods=["GET", "POST"])
+        def lookup(cls, name="private-default", *args, limit, include=None, **kwargs):
+            """parameters:
+              - name: limit
+                type: integer
+            """
+
+        @staticmethod
+        @jsonapi_rpc(http_methods=["GET"])
+        def search(term, *, category=None):
+            pass
+
+        @jsonapi_rpc(http_methods=["GET"])
+        def action(self, positional, /, flag, **kwargs):
+            pass
+
+    def params(method, verb="get"):
+        return get_swagger_doc_arguments(Model, method, verb)[0]
+
+    expected = [
+        {"name": "limit", "in": "query", "type": "integer", "required": True},
+        {"name": "name", "in": "query", "type": "string", "required": False},
+    ]
+    assert params("lookup") == expected
+    assert params("lookup", "post") == [{"name": "limit", "in": "query", "type": "integer"}]
+    assert params("lookup") == expected
+    assert params("search") == [
+        {"name": "term", "in": "query", "type": "string", "required": True},
+        {"name": "category", "in": "query", "type": "string", "required": False},
+    ]
+    assert params("action") == [{"name": "flag", "in": "query", "type": "string", "required": True}]

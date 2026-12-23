@@ -27,7 +27,7 @@ def safrs_setup() -> Any:
     ]
     fastapi_extra = ["fastapi[standard]>=0.135.1"]
 
-    version = "3.2.0"
+    version = "3.3.0"
 
     setup(
         name="safrs",
