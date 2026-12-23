@@ -1,4 +1,4 @@
-"""Regression snapshot. Use audit.py --strict for actual conformance."""
+"""Require all JSON:API audit checks on each isolated adapter."""
 import json
 import os
 from pathlib import Path
@@ -8,16 +8,10 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-SHARED = set("""
-accept-charset accept-ext post-charset post-ext query
-fields-title fields-empty included-fields inline-author inline-books
-self-author self-books self-unassigned client-id create-type patch-type
-patch-id create-ref patch-ref atomic replace
-""".split())
 
 
 class Baseline(unittest.TestCase):
-    def compare(self, adapter, expected):
+    def compare(self, adapter):
         with tempfile.TemporaryDirectory() as tmp:
             report = Path(tmp) / "results.json"
             subprocess.run(
@@ -26,15 +20,15 @@ class Baseline(unittest.TestCase):
                 stdout=subprocess.DEVNULL,
             )
             rows = json.loads(report.read_text(encoding="utf-8"))
-        self.assertEqual(len(rows), 48)
+        self.assertEqual(len(rows), 56)
         self.assertEqual(len({r["key"] for r in rows}), len(rows))
-        self.assertEqual({r["key"] for r in rows if not r["passed"]}, expected)
+        self.assertEqual({r["key"] for r in rows if not r["passed"]}, set())
 
     def test_flask(self):
-        self.compare("flask", SHARED)
+        self.compare("flask")
 
     def test_fastapi(self):
-        self.compare("fastapi", SHARED | {"sort", "location"})
+        self.compare("fastapi")
 
 
 if __name__ == "__main__":

@@ -83,7 +83,7 @@ def test_openapi_patch_is_idempotent_and_preserves_nonstandard_components(schema
 
 def test_sparse_fields_and_sort_token_boundaries(api):
     request = Request({"type": "http", "query_string": b"fields[Book]=a,b,,a&fields[User]=&other=z"})
-    assert api._parse_sparse_fields_map(request) == {"Book": {"a", "b"}}
+    assert api._parse_sparse_fields_map(request) == {"Book": {"a", "b"}, "User": set()}
     assert api._parse_sort_terms(" , -, ") == [("id", False)]
     assert api._parse_sort_terms(" name, -title,,id") == [("name", False), ("title", True), ("id", False)]
 

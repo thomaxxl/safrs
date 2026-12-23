@@ -2,9 +2,10 @@
 import argparse
 import json
 from pathlib import Path
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
-from app import MEDIA, Probe, reset
+from app import Author, MEDIA, Probe, reset
 
 BOOKS = "/api/books/"
 BOOK = BOOKS + "1/"
@@ -102,9 +103,11 @@ def audit(probe):
     ]:
         rel = "books" if isinstance(expected, list) else "author"
         obj = request(path)[2]["data"]["relationships"][rel]
-        if "data" in obj:
-            check("inline-" + name, "document-resource-object-linkage", "Inline " + path + rel,
-                  expected, obj["data"])
+        # A links-only relationship is legal. Verify its linkage on an
+        # explicit include as well, so omission never drops a test case.
+        included = request(path + "?include=" + rel)[2]["data"]["relationships"][rel]
+        check("inline-" + name, "document-resource-object-linkage", "Inline " + path + rel,
+              (True, expected), ("data" not in obj or obj["data"] == expected, included["data"]))
         target = obj["links"]["self"]
         code, _, doc = request(target)
         data = doc.get("data", "missing") if isinstance(doc, dict) else "no document"
@@ -113,6 +116,15 @@ def audit(probe):
             data = "full resources"
         check("self-" + name, "fetching-relationships-responses-200", "GET " + target,
               (200, expected), (code, data))
+
+    rel = request(BOOK)[2]["data"]["relationships"]["author"]
+    related_path = rel["links"].get("related")
+    code, _, related = request(related_path or BOOK + "author")
+    check("related", "document-resource-object-related-resource-links", "Follow related to full author",
+          (BOOK + "author", 200, "Ada"), (related_path, code, related["data"]["attributes"]["name"]))
+    sparse = request(BOOK + "?include=author&fields%5BBook%5D=title")[2]
+    check("sparse-include", "fetching-sparse-fieldsets", "Preserve requested include without extra fields",
+          (["title"], [("Author", "1")]), (fields(sparse["data"]), identifiers(sparse["included"])))
 
     create = "crud-creating-responses-"
     update = "crud-updating-responses-"
@@ -125,6 +137,8 @@ def audit(probe):
     missing = {"author": {"data": dict(ADA, id="99")}}
     status("create-ref", create + "404", "POST references absent Author", 404, BOOKS, "POST",
            dict(NEW, relationships=missing))
+    check("atomic-create", "crud", "Failed create leaves both collections unchanged", (3, 2),
+          (len(request(BOOKS)[2]["data"]), len(request("/api/authors/")[2]["data"])))
     status("patch-ref", update + "404", "PATCH references absent Author", 404, BOOK, "PATCH",
            dict(NEW, id="1", relationships=missing))
     check("atomic", "crud", "No title change after invalid relationship", "B",
@@ -136,9 +150,35 @@ def audit(probe):
     reread = request(BOOK + "?include=author")[2]["data"]
     author = reread["relationships"]["author"].get("data") or {}
     state = (reread["attributes"]["title"], author.get("id"))
-    expected = ("B", "1") if code == 403 else ("New", "2")
-    check("replace", "crud-updating-resource-relationships", "Replace author and title or reject both",
-          (True, *expected), (code in (200, 204, 403), *state))
+    check("replace", "crud-updating-resource-relationships", "Replace author and title",
+          (True, "New", "2"), (code in (200, 204), *state))
+
+    for action in ("link", "unlink"):
+        reset(probe.engine)
+        with patch.object(Author, "_s_check_instance_access", lambda self, op: op != action):
+            code, _, _ = request(BOOK, "PATCH", change)
+        unchanged = request(BOOK + "?include=author")[2]["data"]
+        check("deny-" + action, "crud", "Denied " + action + " rolls back both changes",
+              (403, "B", ADA), (code, unchanged["attributes"]["title"],
+                                unchanged["relationships"]["author"]["data"]))
+
+    reset(probe.engine)
+    code, _, doc = request(BOOKS, "POST", dict(NEW, relationships={"author": {"data": ADA}}))
+    created_path = doc["data"]["links"]["self"]
+    check("post-link", "crud-creating", "Link existing author without creating another",
+          (201, ADA, 2), (code, request(created_path + "?include=author")[2]["data"]["relationships"]["author"]["data"],
+                          len(request("/api/authors/")[2]["data"])))
+
+    reset(probe.engine)
+    many = {"type": "Author", "id": "1", "relationships": {"books": {"data": [ONE]}}}
+    code, _, _ = request(AUTHOR, "PATCH", many)
+    check("replace-many", "crud-updating-resource-relationships", "Replace author books with Book 1",
+          (True, [ONE]), (code in (200, 204), request(AUTHOR + "relationships/books")[2]["data"]))
+
+    reset(probe.engine)
+    code, _, _ = request(BOOK, "PATCH", dict(ONE, relationships={"author": {"data": None}}))
+    check("clear", "crud-updating-resource-relationships", "Clear Book 1 author",
+          (True, None), (code in (200, 204), request(BOOK + "relationships/author")[2]["data"]))
 
     reset(probe.engine)
     for key, method, book_id in [("duplicate", "POST", "1"), ("nonmember", "DELETE", "3")]:

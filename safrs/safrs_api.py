@@ -20,6 +20,7 @@ from .swagger_doc import parse_object_doc, swagger_relationship_doc
 from .api_doc import get_http_methods
 from .errors import GenericError, JsonapiError, SystemValidationError, ValidationError, log_integrity_error_details
 from .config import get_config
+from .jsonapi_protocol import validate_request
 from .json_encoder import SAFRSJSONProvider, SAFRSJSONEncoder
 from ._safrs_relationship import SAFRSRelationshipObject
 from . import tx
@@ -458,7 +459,9 @@ class SAFRSAPI(FRSApiBase):
         # GET requests to this endpoint retrieve all item ids
         safrs.log.info(f"Exposing relationship {rel_name} on {url}, endpoint: {endpoint}")
         # Check if there are custom http methods specified
-        self.add_resource(api_class, url, endpoint=endpoint, methods=sorted(allowed_methods), relationship=relationship)
+        linkage_url = f"{url_prefix}relationships/{rel_name}"
+        urls = tuple(dict.fromkeys((url, linkage_url)))
+        self.add_resource(api_class, *urls, endpoint=endpoint, methods=sorted(allowed_methods), relationship=relationship)
 
         try:
             target_object_id = target_object._s_object_id
@@ -974,6 +977,8 @@ def http_method_decorator(fun: Callable) -> Callable:
         token = tx.begin_request()
         try:
             try:
+                if args and not hasattr(args[0], "method_name"):
+                    validate_request(request.headers, request.args)
                 filter_error = getattr(cast(Any, request), "filter_validation_error", "")
                 if filter_error:
                     raise ValidationError(

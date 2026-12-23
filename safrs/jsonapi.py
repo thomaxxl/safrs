@@ -34,6 +34,7 @@ from .jsonapi_filters import get_swagger_filters
 from .rpc import bind_rpc_kwargs, normalize_rpc_result, parse_rpc_args
 from .config import get_config
 from .request import validate_json_payload
+from .jsonapi_protocol import linkage
 from .relationship_read import relationship_query
 
 
@@ -442,6 +443,8 @@ class SAFRSRestAPI(Resource):
         :return: instance
         """
         # validate the jsonapi id in the url path and convert it to a database id
+        if "type" in data and data["type"] != self.SAFRSObject._s_type:
+            raise ValidationError("Resource type does not match endpoint", 409)
         path_id = self.SAFRSObject.id_type.validate_id(id)
         # Check that the id in the body is equal to the id in the url
         body_id = data.get("id", None)
@@ -450,7 +453,7 @@ class SAFRSRestAPI(Resource):
 
         body_id = self.SAFRSObject.id_type.validate_id(body_id)
         if path_id is not None and path_id != body_id:
-            raise ValidationError("Body id does not match path id")
+            raise ValidationError("Body id does not match path id", 409)
 
         attributes = data.get("attributes", {})
         attributes["id"] = body_id
@@ -459,6 +462,8 @@ class SAFRSRestAPI(Resource):
         instance = self._parse_target_data(data)
         if not instance:
             raise ValidationError("No instance with ID")
+        if "relationships" in data:
+            instance._s_replace_linkage(data["relationships"])
         instance._s_patch(**attributes)
 
         return instance
@@ -609,14 +614,14 @@ class SAFRSRestAPI(Resource):
 
         obj_type = data.get("type", None)
         if not obj_type or not obj_type == self.SAFRSObject._s_type:
-            raise ValidationError("Invalid resource type")
+            raise ValidationError("Invalid resource type", 409 if obj_type else 400)
 
         attributes = dict(data.get("attributes") or {})
         client_generated_id = data.get("id", None)
         if self.SAFRSObject.allow_client_generated_ids:
             attributes["id"] = client_generated_id
         elif "id" in data:
-            safrs.log.warning(f"Client-generated ids are not allowed for {self.SAFRSObject}")
+            raise ValidationError("Client-generated ids are not allowed", 403)
 
         relationships = data.get("relationships", {})
 
@@ -863,9 +868,13 @@ class SAFRSRestRelationshipAPI(Resource):
         meta = {}
         data = None
 
+        identifiers = request.url_rule.rule.endswith("/relationships/" + self.rel_name)
+        relationship_url = request.path if identifiers else url_for(request.endpoint, **request.view_args)
         if relation is None:
-            # child may have been deleted
-            return "Not Found", HTTPStatus.NOT_FOUND
+            if child_id:
+                raise NotFoundError()
+            links = {"self": request.url}
+            count = 0
         elif self.SAFRSObject.relationship.direction == MANYTOONE:
             data = instance = relation
             _safrs_base.run_instance_access_check(self.target, instance, "read")
@@ -890,7 +899,7 @@ class SAFRSRestRelationshipAPI(Resource):
             instances = _safrs_base.authorize_collection_before_metadata(self.target, instances)
             instances = jsonapi_sort(instances, self.target)
             links, data, count = paginate(
-                instances, self.target, relationship_url=url_for(request.endpoint, **request.view_args)
+                instances, self.target, relationship_url=relationship_url
             )
             count = len(data)
         else:
@@ -899,7 +908,7 @@ class SAFRSRestRelationshipAPI(Resource):
             instances = _safrs_base.authorize_collection_before_metadata(self.target, instances)
             instances = jsonapi_sort(instances, self.target)
             links, data, count = paginate(
-                instances, self.target, relationship_url=url_for(request.endpoint, **request.view_args)
+                instances, self.target, relationship_url=relationship_url
             )
             # Preserve the existing Flask list relationship metadata contract.
             if (
@@ -911,6 +920,8 @@ class SAFRSRestRelationshipAPI(Resource):
         if isinstance(data, list):
             _safrs_base.prepare_current_readable_fields(self.target, data)
 
+        if identifiers:
+            data = linkage(data)
         result = jsonapi_format_response(data, meta, links, errors, count)
         return make_response(jsonify(result))
 

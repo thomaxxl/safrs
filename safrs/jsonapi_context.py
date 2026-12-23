@@ -90,8 +90,7 @@ class JsonApiContext:
                 continue
             model_name = key[len("fields[") : -1]
             field_names = [field_name.strip() for field_name in str(value).split(",") if field_name.strip()]
-            if field_names:
-                result[model_name] = field_names
+            result[model_name] = field_names
         return result
 
     def sparse_fields_for_model(self, Model: Any) -> Optional[List[str]]:
@@ -105,7 +104,7 @@ class JsonApiContext:
             if not name:
                 continue
             values = fields_by_model.get(name)
-            if values:
+            if values is not None:
                 return values
         return None
 

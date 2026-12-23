@@ -371,7 +371,7 @@ def test_patch_id_comparison_uses_validate_id_normalization() -> None:
             payload={"data": {"type": "Thing", "id": "02", "attributes": {}}},
         )
 
-    assert exc_info.value.status_code == 400
+    assert exc_info.value.status_code == 409
 
 
 def test_relationship_pages_keep_parent_path_and_total(monkeypatch: pytest.MonkeyPatch) -> None:
