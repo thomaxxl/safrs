@@ -559,7 +559,7 @@ class SAFRSRestAPI(Resource):
                 # Retrieve the object json and return it to the client
                 resp_data = self._run_read_authorized(lambda: self.get(**obj_args))
                 if created:
-                    location = _build_location_header(self.endpoint, instance)
+                    location = _build_location_header(self.SAFRSObject.get_endpoint(type="instance"), instance)
             else:
                 safrs.log.warning("Created %s instance cannot be serialized", type(instance).__name__)
 
@@ -1071,36 +1071,24 @@ class SAFRSRestRelationshipAPI(Resource):
         """
         parent, relation = self.parse_args(**kwargs)
         self._authorize_relationship_write(parent)
+        relationship = self.SAFRSObject.relationship
+        if relationship.direction == MANYTOONE or getattr(relationship, "uselist", None) is False:
+            # Reject before looking up or linking a target. Only PATCH replaces
+            # a scalar relationship, including a reverse one-to-one.
+            raise ValidationError("Use PATCH to replace a to-one relationship", HTTPStatus.METHOD_NOT_ALLOWED.value)
+
         payload = cast(Any, request).get_jsonapi_payload()
         data = payload.get("data", None)
-
         if data is None:
             raise ValidationError("Invalid POST payload (no data)")
 
-        if self.SAFRSObject.relationship.direction == MANYTOONE:
-            # https://jsonapi.org/format/#crud-updating-to-one-relationships
-            # We should only use patch to update a relationship
-            child_data = data
-            if isinstance(child_data, list):
-                raise ValidationError(
-                    """
-                    Invalid data payload: MANYTOONE relationship can only hold a single item,
-                    please provide a dictionary object
-                    """,
-                    HTTPStatus.FORBIDDEN,
-                )
-            if child_data:
-                child = self._parse_target_data(child_data)
-                setattr(parent, self.rel_name, child)
-            return self._run_read_authorized(lambda: self.get(**kwargs))
-        else:  # direction is TOMANY => append the items to the relationship
-            _validate_collection_size(data, "Relationship POST")
-            for child_data in data:
-                child = self._parse_target_data(child_data)
-                if child not in relation:
-                    relation.append(child)
-            data = {}
-            status_code = HTTPStatus.NO_CONTENT
+        _validate_collection_size(data, "Relationship POST")
+        for child_data in data:
+            child = self._parse_target_data(child_data)
+            if child not in relation:
+                relation.append(child)
+        data = {}
+        status_code = HTTPStatus.NO_CONTENT
 
         # we can return result too but it's not necessary per the spec
         return make_response(jsonify(data), status_code)

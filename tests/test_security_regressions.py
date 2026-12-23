@@ -1366,3 +1366,54 @@ def test_relationship_write_permission_blocks_direct_and_nested_mutation() -> No
     assert nested.status_code == HTTPStatus.FORBIDDEN
     with app.app_context():
         assert db.session.get(RelationshipPolicyChild, 2).parent_id is None
+
+
+def test_flask_created_location_and_to_one_post_preserve_original_link() -> None:
+    db = SQLAlchemy()
+
+    class LinkOwner(SAFRSBase, db.Model):
+        __tablename__ = "security_link_owners"
+
+        id = db.Column(db.Integer, primary_key=True)
+        name = db.Column(db.String)
+
+    class LinkItem(SAFRSBase, db.Model):
+        __tablename__ = "security_link_items"
+
+        id = db.Column(db.Integer, primary_key=True)
+        owner_id = db.Column(db.Integer, db.ForeignKey("security_link_owners.id"))
+        owner = db.relationship(LinkOwner)
+
+    app = Flask(__name__)
+    app.config.update(SQLALCHEMY_DATABASE_URI="sqlite://", TESTING=True)
+    db.init_app(app)
+    with app.app_context():
+        db.create_all()
+        db.session.add(LinkItem(id=7, owner=LinkOwner(id=1, name="original")))
+        db.session.commit()
+        api = SafrsApi(app, host="localhost", prefix="/api", swaggerui_blueprint=False, app_db=db)
+        api.expose_object(LinkOwner)
+        api.expose_object(LinkItem)
+
+    client = app.test_client()
+    created = client.post(
+        f"/api/{LinkOwner._s_collection_name}/",
+        headers=JSONAPI_HEADERS,
+        json=_jsonapi_document(LinkOwner, attributes={"name": "new"}),
+    )
+    assert created.status_code == HTTPStatus.CREATED
+    owner = created.get_json()["data"]
+    assert owner["id"] != "1"
+    fetched = client.get(created.headers["Location"], headers=JSONAPI_HEADERS)
+    assert fetched.status_code == HTTPStatus.OK
+    assert fetched.get_json()["data"]["id"] == owner["id"]
+
+    rejected = client.post(
+        f"/api/{LinkItem._s_collection_name}/7/owner",
+        headers=JSONAPI_HEADERS,
+        json={"data": {"type": LinkOwner._s_type, "id": owner["id"]}},
+    )
+    assert rejected.status_code == HTTPStatus.METHOD_NOT_ALLOWED
+    assert rejected.get_json()["errors"]
+    with app.app_context():
+        assert db.session.get(LinkItem, 7).owner_id == 1
