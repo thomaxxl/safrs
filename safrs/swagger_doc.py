@@ -126,6 +126,8 @@ def schema_from_object(name: Any, object: Any) -> Any:
                 properties[k] = {"example": v, "type": "boolean"}
             elif isinstance(v, int):
                 properties[k] = {"example": v, "type": "integer"}
+            elif isinstance(v, float):
+                properties[k] = {"example": v, "type": "number"}
             elif isinstance(v, dict):
                 properties[k] = {
                     "type": "object",
@@ -144,9 +146,9 @@ def schema_from_object(name: Any, object: Any) -> Any:
             elif v is None:
                 # swagger doesn't allow null values
                 properties[k] = {"example": "", "type": "string"}
-            else:  # isinstance(object, datetime.datetime):
-                properties = {"example": str(k), "type": "string"}
-                safrs.log.warning("Invalid schema object type %s", type(object))
+            else:
+                properties[k] = {"example": "", "type": "string"}
+                safrs.log.warning("Invalid schema property type %s", type(v))
     else:
         raise SystemValidationError(f"Invalid schema object type {type(object)}")
 

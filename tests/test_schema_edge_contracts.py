@@ -51,17 +51,21 @@ def test_scalar_schema_type_is_not_confused_by_python_subclasses(schema_context,
     assert schema_from_object("Scalar", value).properties["type"] == kind
 
 
-class ReplacedSchemaProperties(AssertionError):
-    """The Swagger helper replaced all properties with the float field's name."""
-
-
-@pytest.mark.xfail(strict=True, raises=ReplacedSchemaProperties, reason="Float example discards sibling properties")
 def test_float_example_preserves_other_schema_fields(schema_context):
     fields = schema_from_object("Amounts", {"label": "test", "amount": 1.25}).properties
-    if fields == {"example": "amount", "type": "string"}:
-        raise ReplacedSchemaProperties(fields)
-    assert fields["label"] == {"type": "string", "example": "test"}
-    assert fields["amount"]["type"] == "number"
+    assert fields == {
+        "label": {"type": "string", "example": "test"},
+        "amount": {"type": "number", "example": 1.25},
+    }
+
+
+def test_unsupported_example_falls_back_only_for_its_own_field(schema_context):
+    fields = schema_from_object("Mixed", {"rate": 0.0, "unknown": object(), "count": 2}).properties
+    assert fields == {
+        "rate": {"type": "number", "example": 0.0},
+        "unknown": {"type": "string", "example": ""},
+        "count": {"type": "integer", "example": 2},
+    }
 
 
 def test_encoding_fallbacks_preserve_empty_and_temporal_values(schema_context):
