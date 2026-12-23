@@ -1,7 +1,6 @@
 from typing import Any
 from sqlalchemy import or_
 from sqlalchemy.orm.session import make_transient
-import safrs
 from . import tx
 from .jsonapi_formatting import paginate, jsonapi_sort
 from .json_encoder import SAFRSFormattedResponse
@@ -14,7 +13,7 @@ def duplicate(self: Any) -> SAFRSFormattedResponse:
     """
     description: Duplicate an object - copy it and give it a new id
     """
-    session = safrs.DB.session
+    session = tx.current_session()
     session.expunge(self)
     make_transient(self)
     self.id = self.id_type()

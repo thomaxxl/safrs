@@ -8,6 +8,8 @@ from http import HTTPStatus
 from typing import Annotated, Any, Callable, Dict, Iterable, List, NoReturn, Optional, Sequence, Set, Tuple, Type, Union, cast, get_args, get_origin
 from urllib.parse import quote
 
+import anyio
+
 import safrs
 from safrs import tx
 from safrs.api_doc import (
@@ -196,6 +198,7 @@ def install_jsonapi_exception_handlers(
     app: FastAPI,
     *,
     expected_validation_exceptions: Optional[Sequence[Type[Exception]]] = None,
+    rollback_global_session: bool = True,
 ) -> None:
     normalized_expected_validation_exceptions = _normalize_expected_validation_exception_types(
         expected_validation_exceptions
@@ -232,7 +235,9 @@ def install_jsonapi_exception_handlers(
     @app.exception_handler(Exception)
     async def _jsonapi_unhandled_exception_handler(_request: Request, exc: Exception):
         try:
-            safrs.DB.session.rollback()
+            # The request dependency already unwound before the application handler.
+            if rollback_global_session and not getattr(_request.state, "_safrs_factory_session", False):
+                tx.current_session().rollback()
         except Exception as rollback_error:
             safrs.log.debug("Rollback during unhandled exception failed: %s", rollback_error)
         safrs.log.exception("Unhandled FastAPI exception: %s", exc)
@@ -259,7 +264,9 @@ class SafrsFastAPI:
         cleanup_session: bool = True,
         expected_validation_exceptions: Optional[Sequence[Type[Exception]]] = None,
         exception_handlers: Optional[Dict[Type[Exception], Callable[[Any], StarletteHTTPException]]] = None,
+        session_factory: Optional[Callable[[], Any]] = None,
     ) -> None:
+        self.session_factory = session_factory
         self.exception_handlers = dict(exception_handlers or {})
         self.app = app
         self.prefix = prefix
@@ -284,10 +291,13 @@ class SafrsFastAPI:
             FastAPIDepends(self._read_uow_dependency),
             FastAPIDepends(self._write_uow_dependency, scope="function"),
         ] + self._normalize_dependencies(dependencies)
+        if session_factory is not None:
+            self.default_dependencies.insert(0, FastAPIDepends(self._session_dependency))
         self._install_swagger_ui_defaults()
         install_jsonapi_exception_handlers(
             app,
             expected_validation_exceptions=self.expected_validation_exceptions,
+            rollback_global_session=session_factory is None,
         )
         self._install_openapi_schema_patch()
         self._install_swagger_alias()
@@ -411,10 +421,24 @@ class SafrsFastAPI:
         finally:
             reset_jsonapi_context(token)
 
+    async def _session_dependency(self, request: Request):
+        # Bind in the ASGI task so sync dependencies and endpoints inherit the
+        # same session even when FastAPI dispatches them to different threads.
+        request.state._safrs_factory_session = True
+        assert self.session_factory is not None
+        session = await anyio.to_thread.run_sync(self.session_factory)
+        with tx._bind_session(session):
+            try:
+                yield
+            finally:
+                # Cleanup must not queue behind requests waiting for a DB connection.
+                with anyio.CancelScope(shield=True):
+                    await anyio.to_thread.run_sync(self._cleanup_session, limiter=anyio.CapacityLimiter(1))
+
     def _cleanup_session(self) -> None:
         if not self.cleanup_session:
             return
-        session = safrs.DB.session
+        session = tx.current_session()
         info = getattr(session, "info", None)
         if isinstance(info, dict) and bool(info.get("_safrs_skip_cleanup", False)):
             return
@@ -429,13 +453,13 @@ class SafrsFastAPI:
     @staticmethod
     def _rollback_session_quietly() -> None:
         try:
-            safrs.DB.session.rollback()
+            tx.current_session().rollback()
         except Exception as exc:
             safrs.log.debug("Session rollback failed: %s", exc)
 
     @staticmethod
     def _uow_session_state() -> Dict[str, Any]:
-        session = safrs.DB.session
+        session = tx.current_session()
         info = getattr(session, "info", None)
         if isinstance(info, dict):
             return info
@@ -478,7 +502,7 @@ class SafrsFastAPI:
             try:
                 request_method = str(getattr(request, "method", "")).upper()
                 if request_method in WRITE_HTTP_METHODS and tx.should_autocommit():
-                    safrs.DB.session.commit()
+                    tx.current_session().commit()
                 else:
                     self._rollback_session_quietly()
             except (StarletteHTTPException, JSONAPIHTTPError):
@@ -489,7 +513,8 @@ class SafrsFastAPI:
         finally:
             self._uow_session_state()["_safrs_uow_active"] = False
             try:
-                self._cleanup_session()
+                if self.session_factory is None:
+                    self._cleanup_session()
             finally:
                 reset_fastapi_request_url(request_url_token)
 
@@ -2745,7 +2770,7 @@ class SafrsFastAPI:
                         target = self._lookup_related_instance(target_model, item)
                         self._append_relationship_item(rel_value, target)
                     if tx.in_request():
-                        safrs.DB.session.flush()
+                        tx.current_session().flush()
                     items = self._iter_related_items(rel_value)
                     return self._jsonapi_data_response(
                         data=items,
@@ -2757,14 +2782,14 @@ class SafrsFastAPI:
                 if data is None:
                     setattr(parent, rel_name, None)
                     if tx.in_request():
-                        safrs.DB.session.flush()
+                        tx.current_session().flush()
                     return Response(status_code=204)
                 if not isinstance(data, dict):
                     self._jsonapi_error(400, "ValidationError", "Invalid data payload")
                 target = self._lookup_related_instance(target_model, data)
                 setattr(parent, rel_name, target)
                 if tx.in_request():
-                    safrs.DB.session.flush()
+                    tx.current_session().flush()
                 if rel_name == "thing":
                     return self._jsonapi_data_response(data=target, count=1, request=request_obj)
                 return Response(status_code=204)
@@ -2792,7 +2817,7 @@ class SafrsFastAPI:
                         target = self._lookup_related_instance(target_model, item)
                         self._append_relationship_item(rel_value, target)
                     if tx.in_request():
-                        safrs.DB.session.flush()
+                        tx.current_session().flush()
                     return Response(status_code=204)
 
                 if not isinstance(data, dict):
@@ -2800,7 +2825,7 @@ class SafrsFastAPI:
                 target = self._lookup_related_instance(target_model, data)
                 setattr(parent, rel_name, target)
                 if tx.in_request():
-                    safrs.DB.session.flush()
+                    tx.current_session().flush()
                 return self._jsonapi_response(self._jsonapi_doc(data=self._encode_resource(target_model, target)))
             except Exception as exc:
                 self._handle_safrs_exception(exc)
@@ -2826,7 +2851,7 @@ class SafrsFastAPI:
                         target = self._lookup_related_instance(target_model, item)
                         self._remove_relationship_item(rel_value, target)
                     if tx.in_request():
-                        safrs.DB.session.flush()
+                        tx.current_session().flush()
                     return Response(status_code=204)
 
                 if isinstance(data, list):
@@ -2844,7 +2869,7 @@ class SafrsFastAPI:
                 else:
                     safrs.log.warning("child not in relation")
                 if tx.in_request():
-                    safrs.DB.session.flush()
+                    tx.current_session().flush()
                 return Response(status_code=204)
             except Exception as exc:
                 self._handle_safrs_exception(exc)

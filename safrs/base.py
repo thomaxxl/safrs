@@ -241,7 +241,7 @@ def _request_uow_active() -> bool:
     if tx.in_request():
         return True
     try:
-        session_info = getattr(safrs.DB.session, "info", None)
+        session_info = getattr(tx.current_session(), "info", None)
     except Exception:
         return False
     return isinstance(session_info, dict) and bool(session_info.get("_safrs_uow_active", False))
@@ -508,6 +508,11 @@ class SAFRSBase(Model):
             elif name in self.__class__._s_jsonapi_attrs:
                 db_args[name] = self._s_parse_attr_value(name, val)
 
+        if tx.has_bound_session():
+            # Follow the mapped class MRO without consulting a different app's DB.Model.
+            super().__init__(**db_args)
+            return
+
         # db_args now contains the class attributes. Initialize the DB model with them
         # All subclasses should have the DB.Model as superclass.
         # (SQLAlchemy doesn't work when using DB.Model as SAFRSBase superclass)
@@ -685,24 +690,24 @@ class SAFRSBase(Model):
 
         instance._add_rels(**params)
 
-        if not instance in safrs.DB.session:
-            safrs.DB.session.add(instance)
+        if instance not in tx.current_session():
+            tx.current_session().add(instance)
         tx.note_write(cls)
         if _request_uow_active():
             try:
-                safrs.DB.session.flush()
+                tx.current_session().flush()
             except sqlalchemy.exc.IntegrityError:
-                safrs.DB.session.rollback()
+                tx.current_session().rollback()
                 raise ValidationError("Database constraint violation", HTTPStatus.CONFLICT.value)
             except (sqlalchemy.exc.DataError, sqlalchemy.exc.StatementError):
-                safrs.DB.session.rollback()
+                tx.current_session().rollback()
                 raise ValidationError("Invalid attribute value")
             except OverflowError:
-                safrs.DB.session.rollback()
+                tx.current_session().rollback()
                 raise ValidationError("Invalid attribute value")
             except sqlalchemy.exc.SQLAlchemyError as exc:  # pragma: no cover
                 # Keep true server/database failures as 500 responses.
-                safrs.DB.session.rollback()
+                tx.current_session().rollback()
                 safrs.log.warning(str(exc))
                 raise GenericError(str(exc))
 
@@ -730,12 +735,12 @@ class SAFRSBase(Model):
         tx.note_write(self.__class__)
         if _request_uow_active():
             try:
-                safrs.DB.session.flush()
+                tx.current_session().flush()
             except sqlalchemy.exc.IntegrityError:
-                safrs.DB.session.rollback()
+                tx.current_session().rollback()
                 raise ValidationError("Database constraint violation", HTTPStatus.CONFLICT.value)
             except (sqlalchemy.exc.DataError, sqlalchemy.exc.StatementError, OverflowError):
-                safrs.DB.session.rollback()
+                tx.current_session().rollback()
                 raise ValidationError("Invalid attribute value")
         # query ourself, this will also execute sqla hooks
         return self.get_instance(self.jsonapi_id)
@@ -745,9 +750,9 @@ class SAFRSBase(Model):
         Delete the instance from the database
         """
         tx.note_write(self.__class__)
-        safrs.DB.session.delete(self)
+        tx.current_session().delete(self)
         if _request_uow_active():
-            safrs.DB.session.flush()
+            tx.current_session().flush()
 
     def _add_rels(self: Any, **params: Any) -> None:
         """
@@ -1068,10 +1073,10 @@ class SAFRSBase(Model):
             value = kwargs.get(parameter, None)
             if value is not None:
                 setattr(self, parameter, value)
-        safrs.DB.session.add(self)
+        tx.current_session().add(self)
         tx.note_write(self.__class__)
         if _request_uow_active():
-            safrs.DB.session.flush()
+            tx.current_session().flush()
         return self
 
     @classmethod
@@ -1155,7 +1160,7 @@ class SAFRSBase(Model):
         result = None
         _table = getattr(cls_or_self, "_table", None)
         try:
-            result = safrs.DB.session.query(cls_or_self)
+            result = tx.current_session().query(cls_or_self)
         except (sqlalchemy.exc.InvalidRequestError, sqlalchemy.exc.ArgumentError) as exc:
             # this may happen when exposing a stateless object, in which case
             # the warning can be ignored.
@@ -1166,7 +1171,7 @@ class SAFRSBase(Model):
             safrs.log.error(f"Query failed for {cls_or_self}: {exc}")
 
         if _table is not None:
-            result = safrs.DB.session.query(_table)
+            result = tx.current_session().query(_table)
 
         return result
 

@@ -15,6 +15,7 @@ from .jsonapi_formatting import jsonapi_format_response, paginate
 from .api_methods import search, startswith
 from .api_doc import jsonapi_rpc
 from . import tx
+from .tx import current_session
 from .__about__ import __version__, __description__
 
 _MISSING_FLASK_ADAPTER_DEPS = {"flask_restful", "flask_restful_swagger_2", "flask_swagger_ui"}
@@ -49,6 +50,7 @@ __all__ = (
     "SafrsApi",
     # db:
     "SAFRSBase",
+    "current_session",
     "jsonapi_attr",
     "jsonapi_rpc",
     # jsonapi:
