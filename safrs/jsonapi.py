@@ -35,6 +35,7 @@ from .rpc import bind_rpc_kwargs, normalize_rpc_result, parse_rpc_args
 from .config import get_config
 from .request import validate_json_payload
 from .jsonapi_protocol import linkage
+from .jsonapi_context import strict_jsonapi
 from .relationship_read import relationship_query
 
 
@@ -443,7 +444,7 @@ class SAFRSRestAPI(Resource):
         :return: instance
         """
         # validate the jsonapi id in the url path and convert it to a database id
-        if "type" in data and data["type"] != self.SAFRSObject._s_type:
+        if strict_jsonapi() and "type" in data and data["type"] != self.SAFRSObject._s_type:
             raise ValidationError("Resource type does not match endpoint", 409)
         path_id = self.SAFRSObject.id_type.validate_id(id)
         # Check that the id in the body is equal to the id in the url
@@ -453,7 +454,7 @@ class SAFRSRestAPI(Resource):
 
         body_id = self.SAFRSObject.id_type.validate_id(body_id)
         if path_id is not None and path_id != body_id:
-            raise ValidationError("Body id does not match path id", 409)
+            raise ValidationError("Body id does not match path id", 409 if strict_jsonapi() else 400)
 
         attributes = data.get("attributes", {})
         attributes["id"] = body_id
@@ -462,7 +463,7 @@ class SAFRSRestAPI(Resource):
         instance = self._parse_target_data(data)
         if not instance:
             raise ValidationError("No instance with ID")
-        if "relationships" in data:
+        if strict_jsonapi() and "relationships" in data:
             instance._s_replace_linkage(data["relationships"])
         instance._s_patch(**attributes)
 
@@ -614,14 +615,16 @@ class SAFRSRestAPI(Resource):
 
         obj_type = data.get("type", None)
         if not obj_type or not obj_type == self.SAFRSObject._s_type:
-            raise ValidationError("Invalid resource type", 409 if obj_type else 400)
+            raise ValidationError("Invalid resource type", 409 if strict_jsonapi() and obj_type else 400)
 
         attributes = dict(data.get("attributes") or {})
         client_generated_id = data.get("id", None)
         if self.SAFRSObject.allow_client_generated_ids:
             attributes["id"] = client_generated_id
         elif "id" in data:
-            raise ValidationError("Client-generated ids are not allowed", 403)
+            if strict_jsonapi():
+                raise ValidationError("Client-generated ids are not allowed", 403)
+            safrs.log.warning(f"Client-generated ids are not allowed for {self.SAFRSObject}")
 
         relationships = data.get("relationships", {})
 
@@ -868,9 +871,11 @@ class SAFRSRestRelationshipAPI(Resource):
         meta = {}
         data = None
 
-        identifiers = request.url_rule.rule.endswith("/relationships/" + self.rel_name)
+        identifiers = strict_jsonapi() and request.url_rule.rule.endswith("/relationships/" + self.rel_name)
         relationship_url = request.path if identifiers else url_for(request.endpoint, **request.view_args)
         if relation is None:
+            if not strict_jsonapi():
+                return "Not Found", HTTPStatus.NOT_FOUND
             if child_id:
                 raise NotFoundError()
             links = {"self": request.url}

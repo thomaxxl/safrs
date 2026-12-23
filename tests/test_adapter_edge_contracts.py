@@ -81,9 +81,14 @@ def test_openapi_patch_is_idempotent_and_preserves_nonstandard_components(schema
     assert app.openapi() == schema
 
 
-def test_sparse_fields_and_sort_token_boundaries(api):
+@pytest.mark.parametrize("mode", ["legacy", "strict"])
+def test_sparse_fields_and_sort_token_boundaries(mode):
+    api = SafrsFastAPI(FastAPI(), jsonapi_mode=mode)
     request = Request({"type": "http", "query_string": b"fields[Book]=a,b,,a&fields[User]=&other=z"})
-    assert api._parse_sparse_fields_map(request) == {"Book": {"a", "b"}, "User": set()}
+    expected = {"Book": {"a", "b"}}
+    if mode == "strict":
+        expected["User"] = set()
+    assert api._parse_sparse_fields_map(request) == expected
     assert api._parse_sort_terms(" , -, ") == [("id", False)]
     assert api._parse_sort_terms(" name, -title,,id") == [("name", False), ("title", True), ("id", False)]
 

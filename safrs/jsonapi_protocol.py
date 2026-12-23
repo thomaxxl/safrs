@@ -1,4 +1,5 @@
 """Wire-level checks shared by the resource and relationship adapters."""
+import os
 from typing import Any
 
 from werkzeug.http import parse_list_header, parse_options_header
@@ -7,6 +8,14 @@ from .errors import ValidationError
 
 MEDIA_TYPE = "application/vnd.api+json"
 _QUERY_FAMILIES = {"include", "fields", "page", "filter", "sort"}
+
+
+def resolve_jsonapi_mode(value: str | None = None) -> str:
+    """Resolve once at API construction so routes and requests stay in sync."""
+    mode = os.environ.get("SAFRS_JSONAPI_MODE", "legacy") if value is None else value
+    if mode not in ("legacy", "strict"):
+        raise ValueError("SAFRS_JSONAPI_MODE must be 'legacy' or 'strict'")
+    return mode
 
 
 def validate_request(headers: Any, query: Any) -> None:

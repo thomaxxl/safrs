@@ -20,7 +20,8 @@ from .swagger_doc import parse_object_doc, swagger_relationship_doc
 from .api_doc import get_http_methods
 from .errors import GenericError, JsonapiError, SystemValidationError, ValidationError, log_integrity_error_details
 from .config import get_config
-from .jsonapi_protocol import validate_request
+from .jsonapi_protocol import resolve_jsonapi_mode, validate_request
+from .jsonapi_context import strict_jsonapi
 from .json_encoder import SAFRSJSONProvider, SAFRSJSONEncoder
 from ._safrs_relationship import SAFRSRelationshipObject
 from . import tx
@@ -126,6 +127,9 @@ class SAFRSAPI(FRSApiBase):
         all instances of that media type are modified with media type parameters.
         """
 
+        self.jsonapi_mode = resolve_jsonapi_mode(
+            kwargs.pop("jsonapi_mode", app.config.get("SAFRS_JSONAPI_MODE"))
+        )
         self._custom_swagger = kwargs.pop("custom_swagger", {})
         self._safrs_app = app
         self._operation_ids = {}
@@ -460,7 +464,7 @@ class SAFRSAPI(FRSApiBase):
         safrs.log.info(f"Exposing relationship {rel_name} on {url}, endpoint: {endpoint}")
         # Check if there are custom http methods specified
         linkage_url = f"{url_prefix}relationships/{rel_name}"
-        urls = tuple(dict.fromkeys((url, linkage_url)))
+        urls = (url, linkage_url) if self.jsonapi_mode == "strict" and url != linkage_url else (url,)
         self.add_resource(api_class, *urls, endpoint=endpoint, methods=sorted(allowed_methods), relationship=relationship)
 
         try:
@@ -977,7 +981,7 @@ def http_method_decorator(fun: Callable) -> Callable:
         token = tx.begin_request()
         try:
             try:
-                if args and not hasattr(args[0], "method_name"):
+                if strict_jsonapi() and args and not hasattr(args[0], "method_name"):
                     validate_request(request.headers, request.args)
                 filter_error = getattr(cast(Any, request), "filter_validation_error", "")
                 if filter_error:

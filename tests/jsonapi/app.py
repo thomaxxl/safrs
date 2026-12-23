@@ -29,14 +29,15 @@ class Book(SAFRSBase, db.Model):
     author = db.relationship(Author, back_populates="books")
 
 
-def create_app(adapter):
+def create_app(adapter, mode=None):
+    options = {} if mode is None else {"jsonapi_mode": mode}
     if adapter == "flask":
         app = Flask(__name__)
         app.config.update(SQLALCHEMY_DATABASE_URI="sqlite://")
         db.init_app(app)
         with app.app_context():
             engine = db.engine
-            api = SafrsApi(app, app_db=db, swaggerui_blueprint=False, prefix="/api")
+            api = SafrsApi(app, app_db=db, swaggerui_blueprint=False, prefix="/api", **options)
             for model in (Author, Book):
                 api.expose_object(model)
     else:
@@ -47,7 +48,7 @@ def create_app(adapter):
         engine = create_engine("sqlite://", poolclass=StaticPool,
                                connect_args={"check_same_thread": False})
         database = SimpleNamespace(Model=db.Model, session=scoped_session(sessionmaker(bind=engine)))
-        api = SafrsFastAPI(app, prefix="/api", app_db=database)
+        api = SafrsFastAPI(app, prefix="/api", app_db=database, **options)
         for model in (Author, Book):
             api.expose_object(model)
     db.metadata.create_all(engine)
@@ -68,8 +69,8 @@ def reset(engine):
 
 
 class Probe:
-    def __init__(self, adapter):
-        app, self.engine = create_app(adapter)
+    def __init__(self, adapter, mode=None):
+        app, self.engine = create_app(adapter, mode)
         self.flask = adapter == "flask"
         if self.flask:
             self.client = app.test_client()

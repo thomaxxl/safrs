@@ -352,8 +352,9 @@ def test_get_collection_uses_model_s_get(monkeypatch: pytest.MonkeyPatch) -> Non
     assert response["data"] == ["shared-query"]
 
 
-def test_patch_id_comparison_uses_validate_id_normalization() -> None:
-    api = SafrsFastAPI(FastAPI(), prefix="/api")
+@pytest.mark.parametrize(("mode", "status"), [("legacy", 400), ("strict", 409)])
+def test_patch_id_comparison_uses_validate_id_normalization(mode: str, status: int) -> None:
+    api = SafrsFastAPI(FastAPI(), prefix="/api", jsonapi_mode=mode)
     handler = api._patch_instance(_PatchModel)
     request = _request("/api/Thing/1", "")
 
@@ -371,7 +372,7 @@ def test_patch_id_comparison_uses_validate_id_normalization() -> None:
             payload={"data": {"type": "Thing", "id": "02", "attributes": {}}},
         )
 
-    assert exc_info.value.status_code == 409
+    assert exc_info.value.status_code == status
 
 
 def test_relationship_pages_keep_parent_path_and_total(monkeypatch: pytest.MonkeyPatch) -> None:

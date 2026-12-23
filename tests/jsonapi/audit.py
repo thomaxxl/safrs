@@ -173,12 +173,12 @@ def audit(probe):
     many = {"type": "Author", "id": "1", "relationships": {"books": {"data": [ONE]}}}
     code, _, _ = request(AUTHOR, "PATCH", many)
     check("replace-many", "crud-updating-resource-relationships", "Replace author books with Book 1",
-          (True, [ONE]), (code in (200, 204), request(AUTHOR + "relationships/books")[2]["data"]))
+          (True, [ONE]), (code in (200, 204), request(AUTHOR + "?include=books")[2]["data"]["relationships"]["books"]["data"]))
 
     reset(probe.engine)
     code, _, _ = request(BOOK, "PATCH", dict(ONE, relationships={"author": {"data": None}}))
     check("clear", "crud-updating-resource-relationships", "Clear Book 1 author",
-          (True, None), (code in (200, 204), request(BOOK + "relationships/author")[2]["data"]))
+          (True, None), (code in (200, 204), request(BOOK + "?include=author")[2]["data"]["relationships"]["author"]["data"]))
 
     reset(probe.engine)
     for key, method, book_id in [("duplicate", "POST", "1"), ("nonmember", "DELETE", "3")]:
@@ -210,10 +210,11 @@ def audit(probe):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("adapter", choices=["flask", "fastapi"])
-    parser.add_argument("--strict", action="store_true")
+    parser.add_argument("--mode", choices=["legacy", "strict"], help="override server mode")
+    parser.add_argument("--strict", action="store_true", help="exit 1 for any failed spec check")
     parser.add_argument("--report", type=Path, help="write all observations as JSON")
     args = parser.parse_args()
-    rows = audit(Probe(args.adapter))
+    rows = audit(Probe(args.adapter, args.mode))
     if args.report:
         args.report.write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
     for row in rows:

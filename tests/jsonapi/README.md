@@ -2,12 +2,30 @@
 
 The [1.2 specification](https://jsonapi.org/format/1.2/#status) is a working draft. This comparison uses the text retrieved 2026-12-23 and SAFRS `a53a981`. Both adapters return `jsonapi.version = "1.0"`. The version string itself is not counted as a failure. The [version member](https://jsonapi.org/format/1.2/#document-jsonapi-object) describes the implementation's highest supported version.
 
+## Choose a mode
+
+**Legacy is the default.** It preserves the pre-compliance API behavior measured at `9119cfc`, including ignored relationship changes on resource PATCH, permissive negotiation and full resources at relationship self links. A successful legacy PATCH can persist a title while ignoring a requested author change. Use strict mode for atomic relationship updates. Both modes enforce relationship decorator denials.
+
+Set the mode when constructing the API. Choose the example for your adapter.
+
+```python
+# Flask
+api = SafrsApi(app, app_db=db, jsonapi_mode="strict")
+
+# FastAPI
+api = SafrsFastAPI(app, app_db=database, jsonapi_mode="strict")
+```
+
+The constructor argument takes precedence over Flask's `app.config["SAFRS_JSONAPI_MODE"]`, then the `SAFRS_JSONAPI_MODE` environment variable, then `legacy`. Only `legacy` and `strict` are accepted. Invalid values raise `ValueError` on construction. Recreate the application to change modes because strict mode registers additional routes. Use `jsonapi_mode="legacy"` to opt an application out of a strict environment default.
+
 ## Results on the compliance branch
 
-| In-process client | Original audit at `9119cfc` | After fixes | Additional regression checks |
+| In-process client | Legacy matches original observations | Legacy passes draft checks | Strict passes draft checks |
 |---|---:|---:|---:|
-| Flask | 27/48 | 48/48 | 8/8 |
-| FastAPI | 25/48 | 48/48 | 8/8 |
+| Flask | 56/56 | 27/56 | 56/56 |
+| FastAPI | 56/56 | 25/56 | 56/56 |
+
+The audit compares both modes with the same expectations. Compatibility tests separately verify the known differences in legacy mode. The original 48 checks were expanded to 56.
 
 The extra checks cover the related URL, sparse primary data with an include, rollback after a failed create, denied link and unlink operations, linking an existing author on creation, to-many replacement and clearing a to-one. The inline probes now check explicit includes even when default responses omit linkage. The replacement probe requires the writable fixture to persist both changes.
 
@@ -21,23 +39,30 @@ From the core repository root, use a Python environment with SAFRS, Flask-SQLAlc
 # In this workspace
 . ../projects/multi-db/.venv/bin/activate
 export PYTHONPATH="$PWD"
-python tests/jsonapi/audit.py flask --strict --report /tmp/flask-jsonapi.json
-python tests/jsonapi/audit.py fastapi --strict --report /tmp/fastapi-jsonapi.json
+for adapter in flask fastapi; do
+    python tests/jsonapi/audit.py "$adapter" --mode legacy --report "/tmp/$adapter-legacy.json"
+    python tests/jsonapi/audit.py "$adapter" --mode strict --strict --report "/tmp/$adapter-strict.json"
+done
 python tests/jsonapi/test_baseline.py -v
+
+# Full local suite with pytest and the project test dependencies available
+for mode in legacy strict; do
+    SAFRS_JSONAPI_MODE="$mode" python -m pytest -q tests/performance tests/jsonapi tests/test*.py
+done
 ```
 
-The `--strict` flag makes the audit exit 1 on any discrepancy. It does not configure the server. Default mode prints all observations and exits successfully on a completed comparison. JSON rows contain the check key, spec fragment, rule, expected and actual values and pass flag. The regression test requires all 56 distinct checks to pass per adapter.
+`--mode` configures the test server. Omit it to use the environment or default. The independent `--strict` flag makes the audit exit 1 on any discrepancy. Without that flag a completed comparison exits successfully even when it reports failures. JSON rows contain the check key, spec fragment, rule, expected and actual values and pass flag. The regression test requires all 56 strict checks to pass and compares the legacy deviations against their original values.
 
-[app.py](app.py) registers ordinary SAFRS models on a new in-memory SQLite database. Each adapter runs in its own process. No network listener, custom handlers, authorization rules or production data are involved. [audit.py](audit.py) sends requests to generated routes with `application/vnd.api+json`. It reseeds before independent writes. Follow-up GETs intentionally retain the previous write.
+[app.py](app.py) registers ordinary SAFRS models on a new in-memory SQLite database. Each adapter runs in its own process. The denial checks temporarily override the target authorization hook. No network listener or production data is involved. [audit.py](audit.py) sends requests to generated routes with `application/vnd.api+json`. It reseeds before independent writes. Follow-up GETs intentionally retain the previous write.
 
-| Resource | Collection | Relationship self link | Include path | Seed |
+| Resource | Collection | Strict relationship self link | Include path | Seed |
 |---|---|---|---|---|
 | Book | `/api/books/` | `/api/books/{id}/relationships/author` | `author` | 1 and 2 belong to Author 1, 3 has no author |
 | Author | `/api/authors/` | `/api/authors/{id}/relationships/books` | `books`, `books.author` | 1 has two books, 2 has none |
 
 ## Resolved checklist and original observations
 
-Checked rows passed on both adapters. The final two columns record the original behavior for migration planning. The check keys identify the exact observations in the report. Each link points to the applicable draft section. A relationship may omit linkage when it is not needed. Once it supplies `data`, that value must describe the relationship. A link advertised as relationship `self` carries different semantics from a link to related resources.
+Checked rows passed on both adapters in strict mode. The final two columns record the original behavior for migration planning. The check keys identify the exact observations in the report. Each link points to the applicable draft section. A relationship may omit linkage when it is not needed. Once it supplies `data`, that value must describe the relationship. A link advertised as relationship `self` carries different semantics from a link to related resources.
 
 | Done | Check keys | Required behavior | Flask before | FastAPI before |
 |---|---|---|---|---|
@@ -61,7 +86,7 @@ Checked rows passed on both adapters. The final two columns record the original 
 
 ## Migration notes
 
-This branch applies the changes by default. Check client behavior before deploying it.
+Check client behavior before enabling strict mode. The following changes apply in strict mode.
 
 * Use `relationships.author.links.related` for full objects. The existing `/api/books/1/author` URL remains available. The new `self` link points to `/api/books/1/relationships/author` for identifiers. An empty to-one returns 200 with null data. Unrequested relationships can omit `data`. Use `include=author` to load it.
 * Send only intended changes in PATCH. A supplied relationship now replaces membership. Sending null clears a to-one and an empty array clears a to-many. Omit unchanged relationships. Avoid replaying an entire GET response or a paginated subset. Missing referenced rows fail the request, and permission checks apply to added and removed targets. Nested full-resource POSTs remain a separate SAFRS feature. Mixing identifiers with nested resource writes in one array is rejected.
@@ -71,4 +96,4 @@ This branch applies the changes by default. Check client behavior before deployi
 
 See [request validation](../../safrs/jsonapi_protocol.py), [shared model handling](../../safrs/base.py), [Flask resources](../../safrs/jsonapi.py) and [FastAPI routes](../../safrs/fastapi/api.py).
 
-Scope excludes client obligations, optional extension implementations, profile semantics, deployment middleware, authorization, other database engines and exhaustive document validation. The tests exercise selected server rules and controls. They do not grade recommendations, require a particular filter dialect or assume a fixed relationship URL convention.
+Scope excludes client obligations, optional extension implementations, profile semantics, deployment middleware, exhaustive authorization coverage, other database engines and exhaustive document validation. The tests exercise selected server rules and controls. They do not grade recommendations, require a particular filter dialect or assume a fixed relationship URL convention.

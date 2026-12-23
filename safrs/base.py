@@ -214,7 +214,7 @@ from .jsonapi_attr import (
 from .api_doc import get_doc
 from .util import ClassPropertyDescriptor, classproperty
 from .model_config import SAFRSModelConfig
-from .jsonapi_context import maybe_jsonapi_context
+from .jsonapi_context import maybe_jsonapi_context, strict_jsonapi
 from .filtering import apply_filter_json, materialize_for_authorization
 from .authorization import (
     apply_authorization_scope,
@@ -1351,7 +1351,7 @@ class SAFRSBase(Model):
             # separate SAFRS nested-resource extension for full documents.
             data = rel_val["data"]
             items = data if isinstance(data, list) else [data]
-            if _request_uow_active():
+            if strict_jsonapi() and _request_uow_active():
                 nested = [isinstance(item, dict) and ("attributes" in item or "relationships" in item)
                           for item in items]
                 if not any(nested):
@@ -1948,7 +1948,7 @@ class SAFRSBase(Model):
         attributes = self.to_dict()
         relationships = self._s_get_related()
         # Traverse requested includes even if linkage is hidden by a fieldset.
-        wanted = ctx.sparse_fields_for_model(self.__class__) if ctx is not None else None
+        wanted = ctx.sparse_fields_for_model(self.__class__) if ctx is not None and ctx.strict_jsonapi else None
         if wanted is not None:
             relationships = {key: value for key, value in relationships.items() if key in wanted}
         if ctx is not None:
@@ -2205,12 +2205,12 @@ class SAFRSBase(Model):
             else:
                 rel_link = urljoin(self._s_url, rel_name)
             result = self._s_relationship_result(rel_link, data, meta)
-            if ctx is not None:
+            if ctx is not None and ctx.strict_jsonapi:
                 base = ctx.instance_path(self.__class__, self).rstrip("/")
                 result["links"] = {"self": f"{base}/relationships/{rel_name}", "related": rel_link}
-            if ctx is not None and rel_name not in included_rels and include_all not in included_list:
-                # Missing linkage means unfetched. Null and [] mean known empty.
-                result.pop("data", None)
+                if rel_name not in included_rels and include_all not in included_list:
+                    # Missing linkage means unfetched. Null and [] mean known empty.
+                    result.pop("data", None)
             relationships[rel_name] = result
 
         return relationships

@@ -75,6 +75,8 @@ class JsonApiContext:
     relationship_batches: Any = None
     relationship_batching_safe_models: frozenset[Any] = frozenset()
 
+    strict_jsonapi: bool = False
+
     def get_include_csv(self, default: str = "") -> str:
         value = _get_param(self.query_params, "include", default)
         return str(value or default)
@@ -90,7 +92,8 @@ class JsonApiContext:
                 continue
             model_name = key[len("fields[") : -1]
             field_names = [field_name.strip() for field_name in str(value).split(",") if field_name.strip()]
-            result[model_name] = field_names
+            if field_names or self.strict_jsonapi:
+                result[model_name] = field_names
         return result
 
     def sparse_fields_for_model(self, Model: Any) -> Optional[List[str]]:
@@ -200,6 +203,12 @@ def reset_jsonapi_context(token: Token[Optional[JsonApiContext]]) -> None:
 
 def maybe_jsonapi_context() -> Optional[JsonApiContext]:
     return _CURRENT_JSONAPI_CONTEXT.get()
+
+
+def strict_jsonapi() -> bool:
+    """Programmatic use outside an HTTP context keeps historical semantics."""
+    ctx = maybe_jsonapi_context()
+    return ctx is not None and ctx.strict_jsonapi
 
 
 def get_jsonapi_context() -> JsonApiContext:

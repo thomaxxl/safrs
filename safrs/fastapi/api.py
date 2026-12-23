@@ -36,7 +36,7 @@ from safrs.errors import (
 )
 from safrs.jsonapi_context import JsonApiContext, maybe_jsonapi_context, reset_jsonapi_context, set_jsonapi_context
 from safrs.jsonapi_formatting import jsonapi_format_response
-from safrs.jsonapi_protocol import linkage, validate_request
+from safrs.jsonapi_protocol import linkage, resolve_jsonapi_mode, validate_request
 from safrs.query_count import count_query_rows
 from safrs.filtering import (
     apply_filter_read_permissions,
@@ -389,7 +389,9 @@ class SafrsFastAPI:
         principal_dependency: Optional[Callable[..., Any]] = None,
         exception_handlers: Optional[Dict[Type[Exception], Callable[[Any], StarletteHTTPException]]] = None,
         session_factory: Optional[Callable[[], Any]] = None,
+        jsonapi_mode: Optional[str] = None,
     ) -> None:
+        self.jsonapi_mode = resolve_jsonapi_mode(jsonapi_mode)
         self.session_factory = session_factory
         self.exception_handlers = dict(exception_handlers or {})
         self.app = app
@@ -722,6 +724,10 @@ class SafrsFastAPI:
             # decisions remain in _s_check_instance_access(action).
             self._authorize_operation(Model, "update")
 
+    @property
+    def _strict_jsonapi(self) -> bool:
+        return self.jsonapi_mode == "strict"
+
     async def _validate_resource_request(self, request: Request) -> None:
         try:
             validate_request(request.headers, request.query_params)
@@ -743,6 +749,7 @@ class SafrsFastAPI:
 
     def _build_jsonapi_context(self, request: Request) -> JsonApiContext:
         return JsonApiContext(
+            strict_jsonapi=self._strict_jsonapi,
             query_params=request.query_params,
             prefix=self.prefix,
             resource_authorizer=self._authorize_context_resource,
@@ -1282,7 +1289,7 @@ class SafrsFastAPI:
                 response_docs,
                 include_in_schema,
             ) in route_specs:
-                if path == rel_path:
+                if self._strict_jsonapi and path == rel_path:
                     is_get = methods == ["GET"]
                     self._add_route_with_slash_parity(
                         router, f"{instance_path}/relationships/{rel_name}",
@@ -1777,7 +1784,8 @@ class SafrsFastAPI:
             rpc_methods,
             route_dependencies,
         )
-        route_dependencies = [*route_dependencies, FastAPIDepends(self._validate_resource_request)]
+        if self._strict_jsonapi:
+            route_dependencies = [*route_dependencies, FastAPIDepends(self._validate_resource_request)]
         self._register_base_routes(
             router,
             Model,
@@ -1833,7 +1841,7 @@ class SafrsFastAPI:
         token = None
         if maybe_jsonapi_context() is None:
             query_params = request.query_params if request is not None else {}
-            token = set_jsonapi_context(JsonApiContext(query_params=query_params, prefix=self.prefix))
+            token = set_jsonapi_context(JsonApiContext(query_params=query_params, prefix=self.prefix, strict_jsonapi=self._strict_jsonapi))
         try:
             if request is not None:
                 for obj in data if isinstance(data, (list, tuple, set)) else [data]:
@@ -1966,12 +1974,12 @@ class SafrsFastAPI:
         data = cast(Dict[str, Any], data)
         typ = data.get("type")
         if typ != Model._s_type:
-            self._jsonapi_error(409 if typ else 400, "ValidationError", "Invalid type: expected " + str(Model._s_type))
+            self._jsonapi_error(409 if self._strict_jsonapi and typ else 400, "ValidationError", "Invalid type: expected " + str(Model._s_type))
 
     def _parse_sparse_fields(self, Model: Type[Any], request: Request) -> Optional[Set[str]]:
         fields_key = f"fields[{Model._s_type}]"
         fields_csv = request.query_params.get(fields_key)
-        if fields_csv is None:
+        if fields_csv is None or (not fields_csv and not self._strict_jsonapi):
             return None
         return {field.strip() for field in fields_csv.split(",") if field.strip()}
 
@@ -1982,7 +1990,8 @@ class SafrsFastAPI:
                 continue
             model_type = key[len("fields[") : -1]
             wanted = {field.strip() for field in value.split(",") if field.strip()}
-            result[model_type] = wanted
+            if wanted or self._strict_jsonapi:
+                result[model_type] = wanted
         return result
 
     def _resolve_relationships(self, Model: Type[Any]) -> Dict[str, Any]:
@@ -2587,7 +2596,7 @@ class SafrsFastAPI:
 
     def _apply_sort_query_or_items(self, Model: Type[Any], value: Any, request: Request) -> Any:
         sort_terms = self._parse_sort_terms(request.query_params.get("sort"))
-        if "sort" in request.query_params:
+        if self._strict_jsonapi and "sort" in request.query_params:
             for field, _ in sort_terms:
                 if not self._resolve_sort_attr_name(Model, field):
                     raise ValidationError("Unsupported sort field")
@@ -2932,7 +2941,7 @@ class SafrsFastAPI:
     def _model_encode_resource(self, obj: Any) -> Dict[str, Any]:
         token = None
         if maybe_jsonapi_context() is None:
-            token = set_jsonapi_context(JsonApiContext(query_params={}, prefix=self.prefix))
+            token = set_jsonapi_context(JsonApiContext(query_params={}, prefix=self.prefix, strict_jsonapi=self._strict_jsonapi))
         try:
             return cast(Dict[str, Any], obj._s_jsonapi_encode())
         finally:
@@ -3050,10 +3059,10 @@ class SafrsFastAPI:
         if not isinstance(data, dict):
             self._jsonapi_error(400, "ValidationError", "Invalid JSON:API payload (data item must be object)")
         if data.get("type") != Model._s_type:
-            self._jsonapi_error(409 if data.get("type") else 400, "ValidationError", "Invalid type: expected " + str(Model._s_type))
+            self._jsonapi_error(409 if self._strict_jsonapi and data.get("type") else 400, "ValidationError", "Invalid type: expected " + str(Model._s_type))
         attrs = cast(Dict[str, Any], data.get("attributes") or {})
         rels = data.get("relationships") or {}
-        if "id" in data and not getattr(Model, "allow_client_generated_ids", True):
+        if self._strict_jsonapi and "id" in data and not getattr(Model, "allow_client_generated_ids", True):
             self._jsonapi_error(403, "Forbidden", "Client-generated ids are not allowed")
         jsonapi_id = data.get("id")
         get_upsert_target = getattr(Model, "_s_get_upsert_target", None)
@@ -3123,7 +3132,8 @@ class SafrsFastAPI:
             data_doc = created[0]
             collection_name = getattr(Model, "_s_collection_name", None)
             if collection_name and all_created:
-                headers = {"Location": self._resource_self_path(Model, created[0])}
+                location = self._resource_self_path(Model, created[0])
+                headers = {"Location": location if self._strict_jsonapi else location.rstrip("/")}
         else:
             data_doc = created
         return self._jsonapi_data_response(
@@ -3195,13 +3205,15 @@ class SafrsFastAPI:
                 if body_id is not None:
                     normalized_body_id = self._normalize_jsonapi_id(Model, body_id)
                     if normalized_body_id != normalized_path_id:
-                        self._jsonapi_error(409, "Conflict", "Body id does not match path id")
+                        if self._strict_jsonapi:
+                            self._jsonapi_error(409, "Conflict", "Body id does not match path id")
+                        self._jsonapi_error(400, "ValidationError", "Body id does not match path id")
 
                 attrs = cast(Dict[str, Any], data.get("attributes") or {})
 
                 obj = Model.get_instance(object_id)
                 self._note_write(Model)
-                if "relationships" in data:
+                if self._strict_jsonapi and "relationships" in data:
                     obj._s_replace_linkage(data["relationships"])
                 obj = obj._s_patch(**attrs)
                 self._authorize_instance_response(Model, obj, request)
@@ -3292,6 +3304,8 @@ class SafrsFastAPI:
                         request=request,
                     )
 
+                if rel_value is None and not self._strict_jsonapi:
+                    self._jsonapi_error(404, "NotFound", f"Relationship '{rel_name}' is empty")
                 if identifiers and rel_value is not None:
                     self._authorize_loaded_target(target_model, rel_value, request, "read")
                 return self._jsonapi_data_response(
