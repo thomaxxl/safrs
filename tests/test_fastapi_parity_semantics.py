@@ -243,3 +243,26 @@ def test_patch_id_comparison_uses_validate_id_normalization() -> None:
         )
 
     assert exc_info.value.status_code == 400
+
+
+def test_relationship_pages_keep_parent_path_and_total(monkeypatch: pytest.MonkeyPatch) -> None:
+    api = SafrsFastAPI(FastAPI(), prefix="/api")
+
+    class Parent:
+        @staticmethod
+        def get_instance(object_id):
+            return SimpleNamespace(children=[1, 2, 3, 4])
+
+    relation = SimpleNamespace(uselist=True, mapper=SimpleNamespace(class_=_SortModel))
+    monkeypatch.setattr(api, "_resolve_relationship_properties", lambda model: {"children": relation})
+    monkeypatch.setattr(api, "_apply_filter", lambda model, request, value: value)
+    monkeypatch.setattr(api, "_apply_sort_query_or_items", lambda model, value, request: value)
+    monkeypatch.setattr(api, "_jsonapi_data_response", lambda **kwargs: kwargs)
+    handler = api._get_relationship(Parent, "children")
+    path = "/api/Parent/7/children/"
+    first = handler("7", _request(path, "page[number]=1&page[size]=2"))
+    assert first["count"] == first["meta"]["total"] == 4
+    assert first["links"]["next"] == first["links"]["last"] == path + "?page[offset]=2&page[limit]=2"
+    last = handler("7", _request(path, "page[offset]=2&page[limit]=2"))
+    assert last["links"]["prev"] == last["links"]["first"] == first["links"]["self"]
+    assert "next" not in last["links"]

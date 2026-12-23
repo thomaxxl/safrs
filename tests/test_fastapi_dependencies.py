@@ -146,3 +146,32 @@ def test_model_decorators_are_rejected() -> None:
         ),
     ):
         api.expose_object(_DecoratedModel)
+
+
+def test_commit_failure_precedes_success_response(monkeypatch) -> None:
+    from types import SimpleNamespace
+    import safrs
+    from fastapi.testclient import TestClient
+
+    events = []
+
+    def commit():
+        events.append("commit")
+        raise HTTPException(status_code=409, detail="Commit rejected")
+
+    session = SimpleNamespace(info={}, commit=commit, rollback=lambda: events.append("rollback"),
+                              remove=lambda: events.append("remove"))
+    monkeypatch.setattr(safrs, "DB", SimpleNamespace(session=session))
+    app = FastAPI()
+    api = SafrsFastAPI(app)
+
+    @app.post("/change", dependencies=api.default_dependencies)
+    def change():
+        api._note_write(_DependencyParent)
+        return {"ok": True}
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.post("/change")
+    assert response.status_code == 409
+    assert response.json()["errors"][0]["detail"] == "Commit rejected"
+    assert events == ["commit", "rollback", "remove"]

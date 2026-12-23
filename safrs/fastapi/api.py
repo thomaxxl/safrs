@@ -258,7 +258,9 @@ class SafrsFastAPI:
         include_examples_in_openapi: bool = True,
         cleanup_session: bool = True,
         expected_validation_exceptions: Optional[Sequence[Type[Exception]]] = None,
+        exception_handlers: Optional[Dict[Type[Exception], Callable[[Any], StarletteHTTPException]]] = None,
     ) -> None:
+        self.exception_handlers = dict(exception_handlers or {})
         self.app = app
         self.prefix = prefix
         self.cleanup_session = bool(cleanup_session)
@@ -278,7 +280,9 @@ class SafrsFastAPI:
         self._openapi_payload_models: Set[Type[BaseModel]] = set()
         self.default_dependencies = [
             FastAPIDepends(self._jsonapi_context_dependency),
-            FastAPIDepends(self._safrs_uow_dependency),
+            # Read streams may still need lazy ORM access while sending the body.
+            FastAPIDepends(self._read_uow_dependency),
+            FastAPIDepends(self._write_uow_dependency, scope="function"),
         ] + self._normalize_dependencies(dependencies)
         self._install_swagger_ui_defaults()
         install_jsonapi_exception_handlers(
@@ -450,6 +454,18 @@ class SafrsFastAPI:
     def _note_write(self, Model: Type[Any]) -> None:
         tx.note_write(Model)
 
+    def _read_uow_dependency(self, request: Request):
+        if request.method.upper() in WRITE_HTTP_METHODS:
+            yield
+        else:
+            yield from self._safrs_uow_dependency(request)
+
+    def _write_uow_dependency(self, request: Request):
+        if request.method.upper() in WRITE_HTTP_METHODS:
+            yield from self._safrs_uow_dependency(request)
+        else:
+            yield
+
     def _safrs_uow_dependency(self, request: Request):
         request_url_token = set_fastapi_request_url(str(request.url))
         self._reset_uow_state()
@@ -465,9 +481,11 @@ class SafrsFastAPI:
                     safrs.DB.session.commit()
                 else:
                     self._rollback_session_quietly()
-            except Exception:
+            except (StarletteHTTPException, JSONAPIHTTPError):
                 self._rollback_session_quietly()
                 raise
+            except Exception as exc:
+                self._handle_safrs_exception(exc)
         finally:
             self._uow_session_state()["_safrs_uow_active"] = False
             try:
@@ -1443,6 +1461,11 @@ class SafrsFastAPI:
     def _handle_safrs_exception(self, exc: Exception) -> None:
         if isinstance(exc, JSONAPIHTTPError):
             raise exc
+        for cls in type(exc).__mro__:
+            handler = self.exception_handlers.get(cls)
+            if handler is not None:
+                self._rollback_session_quietly()
+                raise handler(exc) from exc
         expected_validation_exception = _coerce_expected_validation_exception(
             exc,
             self.expected_validation_exceptions,
@@ -1969,7 +1992,8 @@ class SafrsFastAPI:
         return parsed
 
     def _page_link(self, request: Request, page_offset: int, limit: int, *, base_path: Optional[str] = None) -> str:
-        params = [(str(key), str(value)) for key, value in request.query_params.multi_items() if key not in {"page[offset]", "page[limit]"}]
+        paging = {"page[offset]", "page[limit]", "page[number]", "page[size]"}
+        params = [(key, value) for key, value in request.query_params.multi_items() if key not in paging]
         params.append(("page[offset]", str(page_offset)))
         params.append(("page[limit]", str(limit)))
         query = self._build_query_string(params)
@@ -1987,27 +2011,18 @@ class SafrsFastAPI:
         limit: int,
         base_path: Optional[str] = None,
     ) -> Dict[str, str]:
-        page_base = int(page_offset / limit) * limit
-        first_args = (0, limit)
-        last_args = (int(int(count / limit) * limit), limit)
-        self_args = (page_base if page_base <= last_args[0] else last_args[0], limit)
-        next_args = (page_offset + limit, limit) if page_offset + limit <= last_args[0] else last_args
-        prev_args = (page_offset - limit, limit) if page_offset > limit else first_args
-        links: Dict[str, str] = {
-            "first": self._page_link(request, *first_args, base_path=base_path),
-            "self": self._page_link(request, page_offset, limit, base_path=base_path),
-            "last": self._page_link(request, *last_args, base_path=base_path),
-            "prev": self._page_link(request, *prev_args, base_path=base_path),
-            "next": self._page_link(request, *next_args, base_path=base_path),
-        }
-        if last_args == self_args:
-            links.pop("last", None)
-        if first_args == self_args:
-            links.pop("first", None)
-        if next_args == last_args:
-            links.pop("next", None)
-        if prev_args == first_args:
-            links.pop("prev", None)
+        def link(offset: int) -> str:
+            return self._page_link(request, offset, limit, base_path=base_path)
+
+        last = max(count - 1, 0) // limit * limit
+        links = {"self": link(page_offset)}
+        if page_offset > 0:
+            links["first"] = link(0)
+            links["prev"] = link(min(last, max(0, page_offset - limit)))
+        if page_offset != last:
+            links["last"] = link(last)
+        if page_offset + limit < count:
+            links["next"] = link(page_offset + limit)
         return links
 
     @staticmethod
@@ -2652,13 +2667,12 @@ class SafrsFastAPI:
                         count=total_count,
                         page_offset=page_offset,
                         limit=page_limit,
-                        base_path=self._collection_path(target_model),
                     )
                     return self._jsonapi_data_response(
                         data=items,
                         links=links,
-                        meta={"count": len(items), "total": total_count, "limit": page_limit},
-                        count=len(items),
+                        meta={"count": total_count, "total": total_count, "limit": page_limit},
+                        count=total_count,
                         request=request,
                     )
 
