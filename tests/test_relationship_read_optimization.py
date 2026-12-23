@@ -811,3 +811,31 @@ def test_relationship_pagination_parent_offset_is_independent(read_harness):
     assert [row["id"] for row in children] == ["1003", "1004"]
     # Inherit the top-level limit but start at zero for each nested collection.
     assert sorted(row["id"] for row in doc["included"] if row["type"] == ReadNote._s_type) == ["10031", "10041"]
+
+
+@pytest.mark.parametrize("bad", ["abc", "", "1.5"])
+@pytest.mark.parametrize("field", ["number", "size"])
+def test_relationship_pagination_malformed_numbered_http(read_harness, field, bad):
+    # A bad number defaults to the first page. A bad size leaves the limit intact.
+    params = {"page[number]": "2", "page[size]": "2", "page[limit]": "3",
+              f"page[{field}]": bad, "sort": "id"}
+    limit = 2 if field == "number" else 3
+    for path in ("/read_opt_parent/", "/read_opt_parent/1/children"):
+        doc, _, _ = read_harness.get(path, params)
+        assert [row["id"] for row in doc["data"]] == ["1", "2", "3"][:limit]
+        assert doc["meta"]["limit"] == limit
+        assert "errors" not in doc
+
+
+@pytest.mark.parametrize("field", ["number", "size", "offset", "limit"])
+def test_relationship_pagination_malformed_nested_http(read_harness, field):
+    params = {"include": "children.notes", "sort": "id", "page[limit]": "1",
+              "page[children][number]": "2", "page[children][size]": "2",
+              "page[notes][number]": "2", "page[notes][size]": "2", f"page[notes][{field}]": "bad"}
+    doc, _, _ = read_harness.get("/read_opt_parent/", params)
+    assert [row["id"] for row in doc["data"]] == ["1"]
+    children = doc["data"][0]["relationships"]["children"]["data"]
+    assert [row["id"] for row in children] == ["3", "4"]
+    indices = [1] if field in ("number", "size") else [3, 4]
+    notes = sorted(int(row["id"]) for row in doc["included"] if row["type"] == ReadNote._s_type)
+    assert notes == [child * 10 + index for child in (3, 4) for index in indices]

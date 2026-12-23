@@ -206,14 +206,13 @@ def test_transaction_state_transitions(actions):
 @bounded
 @given(st.sampled_from(["number", "size"]), st.text(alphabet="abc.-", max_size=8), small)
 def test_malformed_numbered_page_has_controlled_outcome(field, value, valid):
-    """Legacy Flask parsing should fall back or raise a JSON:API validation error."""
-    from safrs.errors import ValidationError
+    """Bad numbered input falls back to page one without losing a valid limit."""
+    from safrs.jsonapi_context import JsonApiContext
     from safrs.request import SAFRSRequest
 
     query = {"page[number]": str(valid), "page[size]": str(valid), f"page[{field}]": value}
     req = SAFRSRequest.from_values(query_string=query)
-    try:
-        assert isinstance(req.page_offset, int)
-        assert isinstance(req.page_limit, int)
-    except ValidationError:
-        pass
+    context = JsonApiContext(query)
+    assert req.page_offset == context.get_page_offset() == 0
+    assert req.page_limit == context.get_page_limit()
+    assert req.get_page_limit("children") == req.page_limit

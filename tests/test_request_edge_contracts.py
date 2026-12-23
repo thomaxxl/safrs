@@ -300,3 +300,28 @@ def test_registered_foreign_key_and_relationship_changes_are_blocked_before_muta
             registry.object_key(Team, Team(id=None))
     finally:
         reset_jsonapi_context(token)
+
+
+@pytest.mark.parametrize("query,expected", [
+    ({"page[number]": "bad", "page[size]": "2"}, [0, 2]),
+    ({"page[number]": "2", "page[size]": "bad"}, [0, 5]),
+    ({"page[number]": "2", "page[size]": "", "page[limit]": "3"}, [0, 3]),
+    ({"page[number]": "", "page[size]": "2", "page[offset]": "7"}, [7, 2]),
+    ({"page[number]": "3", "page[size]": "2", "page[limit]": "4"}, [4, 2]),
+    ({"page[number]": "3", "page[size]": "2", "page[offset]": "7"}, [7, 2]),
+    ({"page[number]": "3", "page[size]": "2", "page[offset]": "0"}, [4, 2]),
+])
+def test_relationship_pagination_flask_legacy_http(query, expected):
+    # Exercise Flask extensions which read request properties outside JsonApiContext.
+    app = Flask(__name__)
+    app.request_class = SAFRSRequest
+    app.config.update(DEFAULT_PAGE_LIMIT=5, PROPAGATE_EXCEPTIONS=False)
+
+    @app.get("/legacy")
+    def legacy():
+        return {"page": [request.page_offset, request.page_limit],
+                "child_limit": request.get_page_limit("children")}
+
+    response = app.test_client().get("/legacy", query_string=query)
+    assert response.status_code == 200
+    assert response.get_json() == {"page": expected, "child_limit": expected[1]}
