@@ -1965,20 +1965,22 @@ class SAFRSBase(Model):
         rel_query = authorize_collection_before_metadata(target_model, rel_query)
         ctx = maybe_jsonapi_context()
         if ctx is not None:
-            limit = ctx.get_relationship_page_limit(rel_name)
+            offset, limit = ctx.get_relationship_page(rel_name)
         elif has_request_context():
+            offset = max(0, cast(Any, request).get_page_offset(rel_name))
             limit = cast(Any, request).get_page_limit(rel_name)
         else:
+            offset = 0
             raw_limit = get_config("DEFAULT_PAGE_LIMIT")
             try:
                 limit = int(raw_limit) if raw_limit is not None else int(safrs.SAFRS.DEFAULT_PAGE_LIMIT)
             except (TypeError, ValueError):
                 limit = int(safrs.SAFRS.DEFAULT_PAGE_LIMIT)
-        batch = batched_dynamic_relationship(self, self._s_relationships[rel_name], limit)
+        batch = batched_dynamic_relationship(self, self._s_relationships[rel_name], limit, offset)
         if batch is not None:
             items, count = batch
             meta.update(count=count, total=count, limit=limit)
-            if min(count, limit) >= get_config("BIG_QUERY_THRESHOLD"):
+            if len(items) >= get_config("BIG_QUERY_THRESHOLD"):
                 warning = f'Truncated result for relationship "{rel_name}",consider paginating this request'
                 safrs.log.warning(warning)
                 meta["warning"] = warning
@@ -1992,7 +1994,13 @@ class SAFRSBase(Model):
 
         if getattr(rel_query, "limit", False):
             count = rel_query.count()
-            limited_query = rel_query.limit(limit)
+            # A request offset is relative to the already scoped query. SQLAlchemy
+            # replaces an existing OFFSET unless we explicitly compose the two.
+            page_query = rel_query
+            if offset:
+                existing = getattr(rel_query, "_offset_clause", None)
+                page_query = rel_query.offset(offset if existing is None else existing + offset)
+            limited_query = page_query.limit(limit)
             # COUNT counts SQL rows, whereas all() may deduplicate ORM objects.
             # Reuse the total only when applying a standard, nonnegative LIMIT
             # to an otherwise unlimited query. Preserve custom count/limit hooks
@@ -2006,7 +2014,7 @@ class SAFRSBase(Model):
                 and getattr(rel_query.limit, "__func__", None) is Query.limit
                 and getattr(limited_query.count, "__func__", None) is Query.count
             ):
-                limited_count = min(count, limit)
+                limited_count = min(max(count - offset, 0), limit)
             else:
                 limited_count = limited_query.count()
             rel_query = limited_query
@@ -2018,7 +2026,7 @@ class SAFRSBase(Model):
         else:  # rel_query is an 'InstrumentedList'
             authorized_items = list(rel_query)
             count = len(authorized_items)
-            items = authorized_items[:limit]
+            items = authorized_items[offset : offset + limit]
 
         prepare_current_readable_fields(target_model, items)
         meta["count"] = meta["total"] = count

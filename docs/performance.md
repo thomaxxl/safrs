@@ -140,7 +140,9 @@ actual join before filtering, counting, sorting, and pagination. Returning five
 children uses **3 SQL statements and 6 ORM loads**, including the parent.
 Tests cover 5, 50 and 500 candidate children, secondary tables, composite keys,
 scope filtering and Python-policy rejection before metadata. Flask's existing
-page-length metadata and both adapters' existing pagination links are preserved.
+page-length metadata is preserved. Navigation links on both adapters stay
+on the owning relationship and use offset and limit, including when the
+original request used number and size.
 FastAPI also intersects model-wide JSON-filter results with relationship
 membership, preventing a filter from returning another parent's children.
 
@@ -150,6 +152,28 @@ field-policy hooks, heterogeneous lists and custom/limited queries retain the
 legacy path. Special relationship loaders, custom descriptors/collections and
 pending collection edits retain collection semantics. Python authorization
 policies still use their bounded materialization fallback.
+
+#### Paging nested includes
+
+Use ordinary collection parameters on a direct relationship route, for example
+`GET /parents/1/children?page[number]=2&page[size]=2&sort=id`. To page an
+included collection, use the ORM relationship name at each level.
+
+```http
+GET /parents/?include=children.notes&page[children][number]=2&page[children][size]=2&page[notes][offset]=1&page[notes][limit]=2
+```
+
+This returns children three and four for each parent and notes two and three
+for each selected child. Define a stable relationship `order_by` for repeatable
+pages. The same relationship name uses the same page settings wherever it
+appears. A to-one relationship is not sliced.
+
+Each included collection defaults to offset zero and inherits the top-level
+limit. A complete positive number and size pair selects a one-based page.
+Explicit named offset and limit override the corresponding values, including
+an explicit offset of zero. The normal request limits still apply. Totals for
+included collections cover the scoped collection before slicing. Dynamic
+batching applies the requested row range separately for each parent.
 
 ### 3. Reuse totals for dynamic-relationship warning counts
 

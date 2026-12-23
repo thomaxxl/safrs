@@ -1,4 +1,5 @@
 from typing import Any, cast
+from urllib.parse import quote, urlencode
 # JSON:API response formatting functions:
 # - filtering (https://jsonapi.org/format/#fetching-filtering)
 # - sorting (https://jsonapi.org/format/#fetching-sorting)
@@ -130,15 +131,15 @@ def jsonapi_sort(object_query: Any, safrs_object: Any) -> Any:
 
 
 def _paginate_link(base_url: str, count: int, limit: int) -> str:
-    ignore_args = "page[offset]", "page[limit]"
+    ignore_args = "page[offset]", "page[limit]", "page[number]", "page[size]"
     ctx = maybe_jsonapi_context()
     if ctx is not None:
         source_items = ctx.query_multi_items()
     else:
         source_items = [(str(key), str(value)) for key, value in request.args.items()]
-    params = [f"{k}={v}" for k, v in source_items if k not in ignore_args]
-    params.append(f"page[offset]={count}&page[limit]={limit}")
-    return base_url + "?" + "&".join(params)
+    params = [(k, v) for k, v in source_items if k not in ignore_args]
+    params.extend([("page[offset]", str(count)), ("page[limit]", str(limit))])
+    return base_url + "?" + urlencode(params, safe="[],", quote_via=quote)
 
 
 def _pagination_args() -> tuple[int, int]:
@@ -181,27 +182,15 @@ def _pagination_count(object_query: Any, safrs_object: Any) -> int:
 
 
 def _pagination_links(page_offset: int, limit: int, count: int, base_url: str) -> dict[str, str]:
-    page_base = int(page_offset / limit) * limit
-    first_args = (0, limit)
-    last_args = (int(int(count / limit) * limit), limit)
-    self_args = (page_base if page_base <= last_args[0] else last_args[0], limit)
-    next_args = (page_offset + limit, limit) if page_offset + limit <= last_args[0] else last_args
-    prev_args = (page_offset - limit, limit) if page_offset > limit else first_args
-    links = {
-        "first": _paginate_link(base_url, *first_args),
-        "self": _paginate_link(base_url, page_offset, limit),
-        "last": _paginate_link(base_url, *last_args),
-        "prev": _paginate_link(base_url, *prev_args),
-        "next": _paginate_link(base_url, *next_args),
-    }
-    if last_args == self_args:
-        del links["last"]
-    if first_args == self_args:
-        del links["first"]
-    if next_args == last_args:
-        del links["next"]
-    if prev_args == first_args:
-        del links["prev"]
+    last = max(count - 1, 0) // limit * limit
+    links = {"self": _paginate_link(base_url, page_offset, limit)}
+    if page_offset > 0:
+        links["first"] = _paginate_link(base_url, 0, limit)
+        links["prev"] = _paginate_link(base_url, min(last, max(0, page_offset - limit)), limit)
+    if page_offset != last:
+        links["last"] = _paginate_link(base_url, last, limit)
+    if page_offset + limit < count:
+        links["next"] = _paginate_link(base_url, page_offset + limit, limit)
     return links
 
 
@@ -227,7 +216,7 @@ def _paginate_instances(object_query: Any, page_offset: int, limit: int, safrs_o
         raise GenericError("Query execution failed") from exc
 
 
-def paginate(object_query: Any, SAFRSObject: Any=None) -> Any:
+def paginate(object_query: Any, SAFRSObject: Any=None, *, relationship_url: str | None = None) -> Any:
     """
     this is where the query is executed, hence it's the bottleneck of the queries
 
@@ -260,7 +249,9 @@ def paginate(object_query: Any, SAFRSObject: Any=None) -> Any:
     page_offset, limit = _pagination_args()
     count = _pagination_count(object_query, SAFRSObject)
     ctx = maybe_jsonapi_context()
-    if SAFRSObject is None:
+    if relationship_url is not None:
+        base_url = relationship_url
+    elif SAFRSObject is None:
         base_url = ""
     elif ctx is not None:
         base_url = ctx.collection_path(SAFRSObject)

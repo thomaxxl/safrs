@@ -138,24 +138,27 @@ class JsonApiContext:
             return max_page_limit
         return limit
 
+    def get_relationship_page(self, rel_name: str) -> tuple[int, int]:
+        """Resolve an include's own offset and limit, independent of parent offset."""
+        prefix = f"page[{rel_name}]"
+        number = _parse_int(_get_param(self.query_params, prefix + "[number]"), 0)
+        size = _parse_int(_get_param(self.query_params, prefix + "[size]"), 0)
+        max_limit = int(get_config("MAX_PAGE_LIMIT") or safrs.SAFRS.MAX_PAGE_LIMIT)
+        max_offset = int(get_config("MAX_PAGE_OFFSET") or safrs.SAFRS.MAX_PAGE_OFFSET)
+        offset, limit = 0, self.get_page_limit()
+        if number > 0 and size > 0:
+            limit = min(size, max_limit)
+            offset = (number - 1) * limit
+        # Explicit values override their corresponding numbered defaults, even zero.
+        offset = _parse_int(_get_param(self.query_params, prefix + "[offset]"), offset)
+        limit = _parse_int(_get_param(self.query_params, prefix + "[limit]"), limit)
+        return min(max(offset, 0), max_offset), min(max(limit, 1), max_limit)
+
     def get_relationship_page_limit(self, rel_name: str) -> int:
-        key_limit = f"page[{rel_name}][limit]"
-        key_size = f"page[{rel_name}][size]"
-        key_number = f"page[{rel_name}][number]"
+        return self.get_relationship_page(rel_name)[1]
 
-        base_limit = self.get_page_limit()
-        limit = _parse_int(_get_param(self.query_params, key_limit), base_limit)
-        if _get_param(self.query_params, key_number) is not None:
-            size = _parse_int(_get_param(self.query_params, key_size), limit)
-            if size > 0:
-                limit = size
-
-        max_page_limit = int(get_config("MAX_PAGE_LIMIT") or safrs.SAFRS.MAX_PAGE_LIMIT)
-        if limit <= 0:
-            return 1
-        if limit > max_page_limit:
-            return max_page_limit
-        return limit
+    def get_relationship_page_offset(self, rel_name: str) -> int:
+        return self.get_relationship_page(rel_name)[0]
 
     def query_multi_items(self) -> List[Tuple[str, str]]:
         return _multi_items(self.query_params)

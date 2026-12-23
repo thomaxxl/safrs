@@ -135,7 +135,7 @@ def _batch_models_are_safe(source: Any, target: Any) -> bool:
     return _builtin_metadata(source) and _builtin_metadata(target)
 
 
-def batched_dynamic_relationship(parent: Any, relationship: Any, limit: int) -> Any:
+def batched_dynamic_relationship(parent: Any, relationship: Any, limit: int, page_offset: int = 0) -> Any:
     """Return (bounded items, exact total) for eligible dynamic collections.
 
     Two queries per bounded parent batch: grouped totals and a partitioned page.
@@ -153,7 +153,7 @@ def batched_dynamic_relationship(parent: Any, relationship: Any, limit: int) -> 
         return None
     source, target = type(parent), relationship.mapper.class_
     key = (source, relationship.key)
-    result_key = (id(parent), relationship.key, limit)
+    result_key = (id(parent), relationship.key, limit, page_offset)
     if result_key in state["results"]:
         session = current_session()
         if (
@@ -230,13 +230,13 @@ def batched_dynamic_relationship(parent: Any, relationship: Any, limit: int) -> 
                 func.row_number().over(partition_by=remote_attrs, order_by=order).label("_s_rank"),
             ).subquery()
             rows = query.join(ranked, and_(*(attr == ranked.c[f"_s_pk_{index}"] for index, attr in enumerate(pks)))).filter(
-                ranked.c._s_rank <= limit
+                ranked.c._s_rank > page_offset, ranked.c._s_rank <= page_offset + limit
             ).order_by(*remote_attrs, ranked.c._s_rank).all()
             for item in rows:
                 identity = tuple(getattr(item, attr.key) for attr in remote_attrs)
                 items[identity].append(item)
         for item in batch:
             identity = tuple(getattr(item, name) for name in local_attrs)
-            results[(id(item), relationship.key, limit)] = (items[identity], totals.get(identity, 0))
+            results[(id(item), relationship.key, limit, page_offset)] = (items[identity], totals.get(identity, 0))
     state["results"].update(results)
     return state["results"].pop(result_key)

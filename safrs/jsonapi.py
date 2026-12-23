@@ -889,14 +889,18 @@ class SAFRSRestRelationshipAPI(Resource):
             instances = jsonapi_filter_list(relation)
             instances = _safrs_base.authorize_collection_before_metadata(self.target, instances)
             instances = jsonapi_sort(instances, self.target)
-            links, data, count = paginate(instances, self.target)
+            links, data, count = paginate(
+                instances, self.target, relationship_url=url_for(request.endpoint, **request.view_args)
+            )
             count = len(data)
         else:
             # lazy='dynamic' relationships
             instances = jsonapi_filter_query(relation, self.target)
             instances = _safrs_base.authorize_collection_before_metadata(self.target, instances)
             instances = jsonapi_sort(instances, self.target)
-            links, data, count = paginate(instances, self.target)
+            links, data, count = paginate(
+                instances, self.target, relationship_url=url_for(request.endpoint, **request.view_args)
+            )
             # Preserve the existing Flask list relationship metadata contract.
             if (
                 getattr(self.relationship, "lazy", None) in {"select", "joined", "selectin", "subquery"}

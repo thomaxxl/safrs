@@ -30,9 +30,9 @@ association = db.Table(
 class ReadParent(SAFRSBase, db.Model):
     __tablename__ = "read_opt_parent"
     id = db.Column(db.Integer, primary_key=True)
-    children = db.relationship("ReadChild", back_populates="parent")
+    children = db.relationship("ReadChild", back_populates="parent", order_by="ReadChild.id")
     dynamic_children = db.relationship("ReadChild", lazy="dynamic", viewonly=True, order_by="ReadChild.id.desc()")
-    tags = db.relationship("ReadTag", secondary=association)
+    tags = db.relationship("ReadTag", secondary=association, order_by="ReadTag.id")
     no_children = db.relationship("ReadChild", lazy="noload", viewonly=True)
     raised_children = db.relationship("ReadChild", lazy="raise", viewonly=True)
 
@@ -43,6 +43,13 @@ class ReadChild(SAFRSBase, db.Model):
     name = db.Column(db.String(40))
     parent_id = db.Column(db.Integer, db.ForeignKey(ReadParent.id), index=True)
     parent = db.relationship(ReadParent, back_populates="children")
+    notes = db.relationship("ReadNote", order_by="ReadNote.id")
+
+
+class ReadNote(SAFRSBase, db.Model):
+    __tablename__ = "read_opt_note"
+    id = db.Column(db.Integer, primary_key=True)
+    child_id = db.Column(db.Integer, db.ForeignKey(ReadChild.id))
 
 
 class ReadTag(SAFRSBase, db.Model):
@@ -67,7 +74,7 @@ class CompositeChild(SAFRSBase, db.Model):
     __table_args__ = (ForeignKeyConstraint([left, right], [CompositeParent.left, CompositeParent.right]),)
 
 
-MODELS = (ReadParent, ReadChild, ReadTag, CompositeParent, CompositeChild)
+MODELS = (ReadParent, ReadChild, ReadNote, ReadTag, CompositeParent, CompositeChild)
 
 
 @dataclass
@@ -105,10 +112,10 @@ class ReadHarness:
             event.listen(Session, "loaded_as_persistent", load)
             try:
                 if self.backend == "flask":
-                    response = self.client.get(path, query_string=params or {})
+                    response = self.client.get(path, query_string=params)
                     body = response.data
                 else:
-                    response = self.client.get(path.rstrip("/"), params=params or {})
+                    response = self.client.get(path) if "?" in path else self.client.get(path.rstrip("/"), params=params or {})
                     body = response.content
                 assert response.status_code == status, body.decode()
                 return json.loads(body), statements, loads
@@ -126,6 +133,10 @@ def seed(engine):
         conn.execute(ReadChild.__table__.insert(), [
             {"id": n, "name": f"child-{n:04}", "parent_id": 1} for n in range(1, 501)
         ] + [{"id": n, "name": f"child-{n:04}", "parent_id": 2} for n in range(1001, 1008)])
+        conn.execute(ReadNote.__table__.insert(), [
+            {"id": child * 10 + n, "child_id": child}
+            for child in (1, 2, 3, 4, 5, 6, 1003, 1004) for n in range(1, 6)
+        ])
         conn.execute(ReadTag.__table__.insert(), [{"id": n, "name": str(n)} for n in range(1, 9)])
         conn.execute(association.insert(), [{"parent_id": 1, "tag_id": n} for n in range(1, 9)])
         conn.execute(CompositeParent.__table__.insert(), [{"left": 1, "right": n} for n in (1, 2)])
@@ -689,3 +700,114 @@ def test_pending_primary_and_foreign_key_edits_keep_legacy_collection_semantics(
         assert filter_materialized_relationship([row]) is None
         assert jsonapi_filter_list([row]) == []
     batch_operation(execute)
+
+
+def test_relationship_pagination_links_stay_on_parent_and_keep_nested_page(read_harness):
+    from urllib.parse import urlsplit
+
+    path = "/read_opt_parent/1/children"
+    params = {"page[number]": "2", "page[size]": "2", "sort": "id",
+              "include": "notes", "page[notes][offset]": "1", "page[notes][limit]": "2"}
+    doc, _, _ = read_harness.get(path, params)
+    assert [row["id"] for row in doc["data"]] == ["3", "4"]
+    for key, expected in (("self", [3, 4]), ("first", [1, 2]), ("prev", [1, 2]), ("next", [5, 6]), ("last", [499, 500])):
+        url = urlsplit(doc["links"][key])
+        assert url.path.rstrip("/") == path
+        page, _, _ = read_harness.get(doc["links"][key])
+        assert [row["id"] for row in page["data"]] == list(map(str, expected))
+        if key != "last":
+            assert sorted(int(note["id"]) for note in page["included"]) == [
+                child * 10 + index for child in expected for index in (2, 3)
+            ]
+        else:
+            assert "next" not in page["links"]
+
+
+@pytest.mark.parametrize("paging", [
+    {"page[children][number]": 2, "page[children][size]": 2},
+    {"page[children][offset]": 2, "page[children][limit]": 2},
+])
+def test_relationship_pagination_nested_per_parent(read_harness, paging):
+    doc, _, _ = read_harness.get("/read_opt_parent/", {
+        "sort": "id", "include": "children.notes", "page[limit]": 2, **paging,
+        "page[notes][number]": 2, "page[notes][size]": 2,
+    })
+    assert [row["id"] for row in doc["data"]] == ["1", "2"]
+    for parent, first, total in zip(doc["data"], (3, 1003), (500, 7)):
+        children = parent["relationships"]["children"]
+        assert [row["id"] for row in children["data"]] == [str(first), str(first + 1)]
+        assert children["meta"]["total"] == total
+    included = {(row["type"], row["id"]): row for row in doc["included"]}
+    assert len(included) == len(doc["included"]) == 12
+    for child in (3, 4, 1003, 1004):
+        notes = included[(ReadChild._s_type, str(child))]["relationships"]["notes"]
+        assert notes["meta"]["total"] == 5
+        assert [item["id"] for item in notes["data"]] == [str(child * 10 + n) for n in (3, 4)]
+        assert all((ReadNote._s_type, item["id"]) in included for item in notes["data"])
+
+
+@pytest.mark.parametrize("offset", [2, 7, 501])
+def test_relationship_pagination_dynamic_batch_matches_fallback(read_harness, monkeypatch, offset):
+    params = {"include": "dynamic_children", "sort": "id", "page[limit]": 3,
+              "page[dynamic_children][offset]": offset, "page[dynamic_children][limit]": 3}
+    doc, sql, loads = read_harness.get("/read_opt_parent/", params)
+    configure(read_harness, monkeypatch, "DYNAMIC_INCLUDE_BATCHING", False)
+    fallback, _, _ = read_harness.get("/read_opt_parent/", params)
+    assert normalized(doc) == normalized(fallback)
+    assert len(sql) <= 4
+    expected = [list(range(500, 0, -1)), list(range(1007, 1000, -1)), []]
+    assert len(loads) == 3 + sum(len(ids[offset:offset + 3]) for ids in expected)
+    for row, ids in zip(doc["data"], expected):
+        rel = row["relationships"]["dynamic_children"]
+        assert rel["meta"]["total"] == len(ids)
+        assert [int(item["id"]) for item in rel["data"]] == ids[offset:offset + 3]
+
+
+def test_relationship_pagination_scopes_before_offset(read_harness, monkeypatch):
+    def even(cls, rows):
+        return rows.filter(cls.id % 2 == 0) if hasattr(rows, "filter") else [r for r in rows if r.id % 2 == 0]
+
+    monkeypatch.setattr(ReadChild, "_s_query_scope", classmethod(even))
+    doc, _, _ = read_harness.get("/read_opt_parent/1/", {
+        "include": "dynamic_children", "page[dynamic_children][offset]": 1, "page[dynamic_children][limit]": 2,
+    })
+    rel = doc["data"]["relationships"]["dynamic_children"]
+    assert rel["meta"]["total"] == 250
+    assert [row["id"] for row in rel["data"]] == ["498", "496"]
+
+
+@pytest.mark.parametrize("params,expected", [
+    ({"page[tags][number]": 2, "page[tags][size]": 2}, ["3", "4"]),
+    ({"page[tags][offset]": 0, "page[tags][limit]": 1,
+      "page[tags][number]": 2, "page[tags][size]": 2}, ["1"]),
+    ({"page[tags][limit]": 2}, ["1", "2"]),
+    ({"page[tags][offset]": 9}, []),
+])
+def test_relationship_pagination_many_to_many(read_harness, params, expected):
+    doc, _, _ = read_harness.get("/read_opt_parent/1/", {"include": "tags", **params})
+    rel = doc["data"]["relationships"]["tags"]
+    assert rel["meta"]["total"] == 8
+    assert [item["id"] for item in rel["data"]] == expected
+    assert sorted(item["id"] for item in doc.get("included", [])) == expected
+
+
+def test_relationship_pagination_preserves_existing_query_offset(read_harness, monkeypatch):
+    monkeypatch.setattr(ReadChild, "_s_query_scope", classmethod(lambda cls, rows: rows.offset(2)))
+    doc, _, _ = read_harness.get("/read_opt_parent/1/", {
+        "include": "dynamic_children", "page[dynamic_children][offset]": 1, "page[dynamic_children][limit]": 2,
+    })
+    rel = doc["data"]["relationships"]["dynamic_children"]
+    assert rel["meta"]["total"] == 498
+    assert [row["id"] for row in rel["data"]] == ["497", "496"]
+
+
+def test_relationship_pagination_parent_offset_is_independent(read_harness):
+    doc, _, _ = read_harness.get("/read_opt_parent/", {
+        "include": "children.notes", "sort": "id", "page[offset]": 1, "page[limit]": 1,
+        "page[children][number]": 2, "page[children][size]": 2,
+    })
+    assert [row["id"] for row in doc["data"]] == ["2"]
+    children = doc["data"][0]["relationships"]["children"]["data"]
+    assert [row["id"] for row in children] == ["1003", "1004"]
+    # Inherit the top-level limit but start at zero for each nested collection.
+    assert sorted(row["id"] for row in doc["included"] if row["type"] == ReadNote._s_type) == ["10031", "10041"]

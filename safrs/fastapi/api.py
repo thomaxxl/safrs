@@ -2344,16 +2344,21 @@ class SafrsFastAPI:
             self._jsonapi_error(400, "ValidationError", f"Too many include paths (maximum {max_include_paths})")
         return paths
 
-    def _iter_related_items(self, rel_value: Any, *, limit: Optional[int] = None) -> List[Any]:
+    def _iter_related_items(self, rel_value: Any, *, limit: Optional[int] = None, offset: int = 0) -> List[Any]:
         if rel_value is None:
             return []
-        if hasattr(rel_value, "all") and callable(rel_value.all):
-            query = rel_value.limit(limit) if limit is not None and hasattr(rel_value, "limit") else rel_value
-            return list(query.all())
-        if isinstance(rel_value, (list, tuple, set)):
+        if callable(getattr(rel_value, "all", None)):
+            if offset and callable(getattr(rel_value, "offset", None)):
+                rel_value = rel_value.offset(offset)
+                offset = 0
+            if limit is not None and not offset and callable(getattr(rel_value, "limit", None)):
+                return list(rel_value.limit(limit).all())
+            items = list(rel_value.all())
+        elif isinstance(rel_value, (list, tuple, set)):
             items = list(rel_value)
-            return items[:limit] if limit is not None else items
-        return [rel_value]
+        else:
+            return [rel_value]
+        return items[offset : offset + limit] if limit is not None else items[offset:]
 
     def _validate_collection_size(self, data: Any, label: str) -> None:
         if not isinstance(data, list):
@@ -2782,8 +2787,8 @@ class SafrsFastAPI:
                 continue
             rel_value = getattr(obj, rel_name, None)
             context = maybe_jsonapi_context()
-            rel_limit = context.get_relationship_page_limit(rel_name) if context is not None else None
-            rel_items = self._iter_related_items(rel_value, limit=rel_limit)
+            offset, limit = context.get_relationship_page(rel_name) if context is not None else (0, None)
+            rel_items = self._iter_related_items(rel_value, limit=limit, offset=offset)
             for rel_obj in rel_items:
                 if rel_obj is None:
                     continue
