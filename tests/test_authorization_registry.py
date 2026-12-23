@@ -1275,3 +1275,58 @@ def test_fastapi_registry_read_filter_upsert_and_rpc(
             _registry.table.c.object_key == "id:two",
         )
     ).all() == []
+
+
+@pytest.mark.parametrize("backend", ["flask", "fastapi"])
+def test_registry_field_scope_and_atomic_mixed_patch(backend: str, request: pytest.FixtureRequest) -> None:
+    """One allowed field cannot authorize a whole patch, even after an allowed read."""
+    if backend == "flask":
+        app, db, model, _, registry = _build_flask_registry_app()
+        with app.app_context():
+            for field in (None, "title"):
+                registry.grant(
+                    db.session, scope_key="app", subject_key="user:alice",
+                    Model=model, action="update", object_id=1, field=field,
+                )
+            db.session.commit()
+        client = app.test_client()
+        key = "1"
+    else:
+        client, session, registry = request.getfixturevalue("fastapi_registry_app")
+        model = FastDocument
+        key = "one"
+
+    def body(response: Any) -> dict[str, Any]:
+        return response.get_json() if backend == "flask" else response.json()
+
+    url = f"/{model._s_collection_name}/"
+    headers = {**JSONAPI_HEADERS, "x-user": "alice"}
+    for query in ("sort=-secret,title", "filter[secret]=alpha&sort=-secret", "sort=secret&page[limit]=1"):
+        response = client.get(url + "?" + query, headers=headers)
+        assert response.status_code == 200
+        doc = body(response)
+        assert doc["meta"]["total"] == 1
+        assert [row["id"] for row in doc["data"]] == [key]
+        assert doc["data"][0]["attributes"] == {"title": "one", "secret": "alpha"}
+
+    instance_url = f"{url}{key}/"
+    for attrs in ({"title": "partial", "secret": "blocked"}, {"secret": "blocked", "title": "partial"}):
+        response = client.patch(instance_url, headers=headers, json=_document(model, key, **attrs))
+        assert response.status_code == 403
+        assert body(response)["errors"] and "data" not in body(response)
+        if backend == "flask":
+            with app.app_context():
+                stored = db.session.get(model, 1)
+                assert (stored.title, stored.secret) == ("one", "alpha")
+        else:
+            session.expire_all()
+            stored = session.get(model, key)
+            assert (stored.title, stored.secret) == ("one", "alpha")
+
+    denied = client.get(instance_url, headers={"x-user": "bob"})
+    assert denied.status_code == 404
+    assert "data" not in body(denied)
+    assert "alpha" not in str(body(denied))
+    allowed = client.get(instance_url, headers=headers)
+    assert allowed.status_code == 200
+    assert body(allowed)["data"]["attributes"] == {"title": "one", "secret": "alpha"}
