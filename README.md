@@ -21,6 +21,11 @@ Check out the **[Live Demo](https://safrs.pythonanywhere.com/docs)**!
 - [Quickstart (Flask)](https://github.com/thomaxxl/safrs/wiki/API-Creation)
 - [Quickstart (FastAPI)](https://github.com/thomaxxl/safrs/wiki/Quickstart-FastAPI)
 - [Examples](https://github.com/thomaxxl/safrs/wiki/Examples)
+- [SAFRS playbook](safrs_playbook/README.md) with a runnable FastAPI and React-admin order app
+- [SAFRS API design skill](skills/safrs-api-design/SKILL.md) for agents designing or reviewing Flask and FastAPI backends
+
+To use the skill in another Codex project, copy the [`safrs-api-design` folder](skills/safrs-api-design/) into that project's `.agents/skills/` directory.
+Try `$safrs-api-design Review how my app updates project members without losing members on other pages.`
 
 ## Functionality
 

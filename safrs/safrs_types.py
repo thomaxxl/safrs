@@ -240,10 +240,8 @@ class SAFRSSHA256HashID(SAFRSID):  # pragma: no cover
         return _id
 
 
-class JSONType(TypeDecorator):  # pragma: no cover
-    """
-    JSON DB type is used to store JSON objects in the database
-    """
+class JSONType(TypeDecorator):
+    """Write UTF-8 JSON and accept data-only JSON values from SAFRS 3.2."""
 
     impl = BLOB
     cache_ok = True
@@ -258,8 +256,14 @@ class JSONType(TypeDecorator):  # pragma: no cover
 
     def process_result_value(self: Any, value: Any, dialect: Any) -> Any:
         if value is not None:
-            if isinstance(value, bytes):
-                value = value.decode("utf-8")
+            if isinstance(value, (bytes, bytearray, memoryview)):
+                raw = bytes(value)
+                try:
+                    return json.loads(raw.decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    from ._legacy_json import read_legacy_json
+
+                    return read_legacy_json(raw)
             value = json.loads(value)
         return value
 

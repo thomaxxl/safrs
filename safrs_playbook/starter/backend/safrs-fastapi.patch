@@ -1,0 +1,79 @@
+diff --git a/safrs/fastapi/api.py b/safrs/fastapi/api.py
+index 569a47f..f45abda 100644
+--- a/safrs/fastapi/api.py
++++ b/safrs/fastapi/api.py
+@@ -278,7 +278,8 @@ def __init__(
+         self._openapi_payload_models: Set[Type[BaseModel]] = set()
+         self.default_dependencies = [
+             FastAPIDepends(self._jsonapi_context_dependency),
+-            FastAPIDepends(self._safrs_uow_dependency),
++            # Finish commit/rollback before FastAPI sends a success response.
++            FastAPIDepends(self._safrs_uow_dependency, scope="function"),
+         ] + self._normalize_dependencies(dependencies)
+         self._install_swagger_ui_defaults()
+         install_jsonapi_exception_handlers(
+@@ -1969,7 +1970,7 @@ def _parse_page_param(raw_value: Any, default: int) -> int:
+         return parsed
+ 
+     def _page_link(self, request: Request, page_offset: int, limit: int, *, base_path: Optional[str] = None) -> str:
+-        params = [(str(key), str(value)) for key, value in request.query_params.multi_items() if key not in {"page[offset]", "page[limit]"}]
++        params = [(str(key), str(value)) for key, value in request.query_params.multi_items() if key not in {"page[offset]", "page[limit]", "page[number]", "page[size]"}]
+         params.append(("page[offset]", str(page_offset)))
+         params.append(("page[limit]", str(limit)))
+         query = self._build_query_string(params)
+@@ -1987,27 +1988,18 @@ def _pagination_links(
+         limit: int,
+         base_path: Optional[str] = None,
+     ) -> Dict[str, str]:
+-        page_base = int(page_offset / limit) * limit
+-        first_args = (0, limit)
+-        last_args = (int(int(count / limit) * limit), limit)
+-        self_args = (page_base if page_base <= last_args[0] else last_args[0], limit)
+-        next_args = (page_offset + limit, limit) if page_offset + limit <= last_args[0] else last_args
+-        prev_args = (page_offset - limit, limit) if page_offset > limit else first_args
+-        links: Dict[str, str] = {
+-            "first": self._page_link(request, *first_args, base_path=base_path),
+-            "self": self._page_link(request, page_offset, limit, base_path=base_path),
+-            "last": self._page_link(request, *last_args, base_path=base_path),
+-            "prev": self._page_link(request, *prev_args, base_path=base_path),
+-            "next": self._page_link(request, *next_args, base_path=base_path),
+-        }
+-        if last_args == self_args:
+-            links.pop("last", None)
+-        if first_args == self_args:
+-            links.pop("first", None)
+-        if next_args == last_args:
+-            links.pop("next", None)
+-        if prev_args == first_args:
+-            links.pop("prev", None)
++        def link(offset: int) -> str:
++            return self._page_link(request, offset, limit, base_path=base_path)
++
++        last = max(count - 1, 0) // limit * limit
++        links = {"self": link(page_offset)}
++        if page_offset > 0:
++            links["first"] = link(0)
++            links["prev"] = link(min(last, max(0, page_offset - limit)))
++        if page_offset != last:
++            links["last"] = link(last)
++        if page_offset + limit < count:
++            links["next"] = link(page_offset + limit)
+         return links
+ 
+     @staticmethod
+@@ -2652,13 +2644,12 @@ def handler(object_id: ObjectIdParam, request: Request):
+                         count=total_count,
+                         page_offset=page_offset,
+                         limit=page_limit,
+-                        base_path=self._collection_path(target_model),
+                     )
+                     return self._jsonapi_data_response(
+                         data=items,
+                         links=links,
+-                        meta={"count": len(items), "total": total_count, "limit": page_limit},
+-                        count=len(items),
++                        meta={"count": total_count, "total": total_count, "limit": page_limit},
++                        count=total_count,
+                         request=request,
+                     )
+ 

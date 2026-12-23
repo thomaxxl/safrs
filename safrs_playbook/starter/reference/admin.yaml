@@ -1,0 +1,95 @@
+api_root: /api/
+resources:
+  Customer:
+    type: Customer
+    user_key: name
+    attributes:
+    - name: name
+      type: str
+      required: true
+      hide_edit: false
+    - name: email
+      type: str
+      required: true
+      hide_edit: false
+    tab_groups:
+    - name: orders
+      resource: Order
+      direction: tomany
+      fks:
+      - customer_id
+  Product:
+    type: Product
+    user_key: name
+    attributes:
+    - name: name
+      type: str
+      required: true
+      hide_edit: false
+    - name: price_cents
+      type: int
+      required: true
+      hide_edit: false
+    tab_groups:
+    - name: lines
+      resource: OrderLine
+      direction: tomany
+      fks:
+      - product_id
+  Order:
+    type: Order
+    user_key: description
+    attributes:
+    - name: description
+      type: str
+      required: true
+      hide_edit: false
+    - name: customer_id
+      type: int
+      required: true
+      hide_edit: false
+    - name: status
+      type: str
+      required: false
+      hide_edit: true
+    - name: total_cents
+      type: int
+      hide_edit: true
+    tab_groups:
+    - name: customer
+      resource: Customer
+      direction: toone
+      fks:
+      - customer_id
+    - name: lines
+      resource: OrderLine
+      direction: tomany
+      fks:
+      - order_id
+  OrderLine:
+    type: OrderLine
+    user_key: id
+    attributes:
+    - name: order_id
+      type: int
+      required: true
+      hide_edit: false
+    - name: product_id
+      type: int
+      required: true
+      hide_edit: false
+    - name: quantity
+      type: int
+      required: true
+      hide_edit: false
+    tab_groups:
+    - name: order
+      resource: Order
+      direction: toone
+      fks:
+      - order_id
+    - name: product
+      resource: Product
+      direction: toone
+      fks:
+      - product_id

@@ -246,13 +246,19 @@ def test_json_type_persists_utf8_json_and_never_unpickles_database_bytes() -> No
             "safe": True
         }
 
+        # A JSON-compatible dict is a valid 3.2 row. Non-JSON objects remain forbidden.
         legacy_pickle = pickle.dumps({"legacy": True})
         connection.exec_driver_sql(
             "insert into security_json_records (id, payload) values (?, ?)",
             (2, legacy_pickle),
         )
-        with pytest.raises((UnicodeDecodeError, ValueError)):
-            connection.execute(select(records.c.payload).where(records.c.id == 2)).scalar_one()
+        assert connection.execute(select(records.c.payload).where(records.c.id == 2)).scalar_one() == {"legacy": True}
+        connection.exec_driver_sql(
+            "insert into security_json_records (id, payload) values (?, ?)",
+            (3, pickle.dumps({"legacy": {1, 2}})),
+        )
+        with pytest.raises(ValueError):
+            connection.execute(select(records.c.payload).where(records.c.id == 3)).scalar_one()
 
 
 def test_request_local_database_binding_survives_another_api_initialization() -> None:
