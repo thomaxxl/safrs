@@ -1,0 +1,243 @@
+# SAFRS 3.3.0 release notes
+
+Compared with the published PyPI **3.2.0** package. Candidate source:
+`85d4120c6bd4947050a10a94f30fa68a05a72009`. These notes describe the local
+candidate; they do not assert that 3.3.0 has been published or release-qualified.
+
+The comparison covers 82 commits and 116 changed tracked files. See the
+[complete file and commit inventory](docs/changes-3.2.0-to-3.3.0.md).
+Flask and experimental FastAPI support already existed in 3.2.0.
+
+## Highlights
+
+- Explicit cross-resource authorization, query scoping and optional SQL-backed
+  row/field grants on both adapters.
+- Request-bound FastAPI SQLAlchemy sessions and commit-before-success handling.
+- Safer computed attributes, shared RPC contracts and richer generated schemas.
+- Bounded request complexity, stricter filters and safer diagnostics.
+- Relationship loading, scoped counts, nested include pagination and page-link fixes.
+- Expanded regression, performance, JSON:API audit and isolated fuzz tooling.
+
+## Authorization and request boundaries
+
+- Reevaluate field permissions per request and on initialized instances; avoid
+  caching caller-dependent visibility across requests. Check related target rows
+  during traversal, includes, relationship writes, nested writes and cascade deletes.
+- Intersect relationship, parent and target HTTP-method restrictions. Enforce
+  target create/update/delete restrictions on nested operations and cascades.
+- Apply read authorization before returning POST/PATCH representations; denial
+  rolls the request's write back. Authorize existing-row POST upserts as updates,
+  and new rows as creates. Lookup/insert races fail with 409 rather than updating
+  a row inserted by another request.
+- Flask HEAD inherits GET authorization unless explicitly configured otherwise.
+  Deduplicate decorators by identity while preserving order. Disabled methods
+  return 405.
+- FastAPI uses native route `dependencies` for route-local work and explicit
+  `read_dependencies`, `create_dependencies`, `update_dependencies`,
+  `delete_dependencies` and `response_authorizer` for cross-resource policies.
+  Model `custom_decorators` are unsupported on this adapter; migrate to dependencies.
+- Explicit FastAPI policies support nested dependencies, Security scopes,
+  overrides, sync/async generators and request-local caching. Policies receive
+  the original request; authorization cleanup completes before automatic commit.
+- Add `_s_query_scope(query_or_items)` and `_s_check_instance_access(action)`.
+  Apply scope before ordering, counts and pagination. Unscoped object-policy
+  fallback scans are bounded and reject denied documents.
+- Add `docs_decorators` for Flask and `docs_dependencies` for FastAPI, covering
+  documentation/schema routes even in DEBUG. Warn when protected resources have
+  public documentation. Built-in schema examples and sample IDs use static
+  metadata rather than reading database rows.
+- Isolate Flask configuration, operation IDs, exposed schema resources and
+  reachable Swagger definitions per application/API. Bind application databases
+  to runtime contexts on both adapters; add `api.runtime_context()` for scripts.
+- Redact framework diagnostics independently of logger level: avoid echoing
+  submitted values, SQL/parameters, arbitrary exception text and documentation
+  contents in affected client/log paths; retain exception causes.
+
+See [security hardening](docs/security-hardening.md) and
+[FastAPI authorization/session guidance](docs/fastapi-security.md).
+
+## Optional authorization registry
+
+- Export `AuthContext`, `AuthorizationRegistry` and `authorization_safe`.
+  Applications supply identity through Flask `principal_provider` or FastAPI
+  `principal_dependency`, paired with `authorization=`.
+- Registered models use default-deny, allow-only grants. Resource and field
+  grants are separate gates; user/group grants combine by union within scope.
+  SQL predicates restrict rows before filters, ordering, counts and pagination.
+- Check already-loaded objects against SQL grants. Do not evaluate unreadable
+  scalar getters. Missing/unreadable single resources share 404 behavior.
+- Provide trusted grant/revoke helpers and transactional `after_create`
+  bootstrapping. Helpers do not commit. Registration declares the grant table
+  in application metadata without executing DDL; deploy an application migration.
+- Initial support is restricted to single integer/text primary keys. Protected
+  models reject unsupported relationship mutations, nested writes, affected
+  foreign-key writes, cross-row deletes and owned RPCs. See the complete
+  [registry contract and limitations](docs/authorization-registry.md).
+
+## Filtering and sorting
+
+- Share collection filtering between adapters. Reject malformed filter names,
+  JSON, clauses, operators, group structures, empty CSV values, invalid typed
+  values and non-array membership operands rather than ignoring invalid input.
+- Use one readable/filterable field resolver across bracket filters, JSON
+  filters, sorting and built-in search helpers. Unknown, unreadable,
+  non-filterable and computed fields do not become queryable through filters.
+- Export `@jsonapi_filter_fields(...)`: custom `filter` and `_s_filter` hooks
+  must declare every inspected resource field. Undeclared hooks are rejected;
+  use an empty declaration for a hook that inspects no resource fields.
+- Enforce field-read policy on custom filter results. Reject non-ID sorting
+  when row-dependent field visibility would disclose protected values.
+- Existing grouped AND/OR/NOT and legacy filter modes remain; dotted relationship
+  filtering remains unsupported. See [filtering](docs/filtering.md).
+
+## Writes, parsing and storage
+
+- Both adapters validate supplied resource-PATCH linkage before changing
+  attributes. Missing targets return 404; changed linkage returns 403 without
+  persisting attributes. Attribute-only PATCH and unchanged authorized linkage
+  remain supported. Use dedicated relationship endpoints for linkage changes;
+  separate HTTP requests are separate transactions.
+- Preserve JSON:API write contracts: reject mismatched PATCH IDs, distinguish
+  create from existing-row upsert status (201/200), and roll back denied writes.
+  Flask create Location points to the resource instance. Flask rejects POST to
+  an instance and POST on a to-one relationship with 405; use relationship PATCH.
+- Reject invalid Date/DateTime/Time values with validation errors instead of
+  substituting current/default values. FastAPI uses the shared SAFRS attribute
+  parser and computed-attribute hooks. DateTime accepts a space separator;
+  values such as `2024-02-29T01:02:03` now fail with 400.
+- `JSONType` changes from `PickleType` to a BLOB `TypeDecorator` storing UTF-8
+  JSON bytes. Review existing stored values before upgrading: historical
+  pickle-backed blobs are not automatically migrated by the new JSON decoder.
+
+## Computed attributes and RPCs
+
+- Support `@jsonapi_attr` with metadata keyword arguments as well as bare
+  decoration. Preserve metadata when copying descriptors and across inherited
+  getters/setters; honor normal MRO shadowing.
+- Getter-only and `read_only=True` attributes are read-only; invalid request
+  writes fail validation and direct assignment raises `AttributeError`.
+  `write_only=True` attributes are accepted in request schemas but omitted from
+  serialization. Optional `parser`/`validator` hooks run before setters;
+  setter TypeError/ValueError become client validation errors.
+- Share RPC argument binding and response normalization across adapters. GET
+  reads query arguments and ignores its body; JSON:API body methods read
+  `meta.args`; `valid_jsonapi=False` reads a raw JSON object. Reserved transport
+  parameters are not forwarded as RPC keyword arguments. Malformed envelopes
+  and invalid call signatures become validation errors.
+- Normalize resource results under `data`, scalar results under `meta.result`,
+  and None under empty `meta`; preserve JSON:API document handling and raw mode.
+  Authorize recognizable model resources in RPC results.
+- Resolve RPC descriptors without evaluating unrelated computed properties.
+  Improve GET query parameter docs, media types, request/success schemas and
+  Python default alignment; avoid mutating shared RPC documentation metadata
+  or exposing Flask GET callable defaults as examples.
+
+## FastAPI sessions, errors and schemas
+
+- Add synchronous `session_factory` and public `current_session()`. A factory
+  supplies a fresh request session used across SAFRS ORM, dependency, RPC and
+  transaction paths. Expired copied contexts fail rather than reusing a closed
+  session. Direct `safrs.DB.session` references retain legacy global behavior.
+- Commit tracked writes before returning HTTP success. A concrete written
+  model's `db_commit=False` disables automatic commit for the request; remaining
+  work rolls back unless its owner commits. `cleanup_session=False` leaves
+  close/remove responsibility with the host.
+- Add configured expected-validation exception mapping and an
+  `exception_handlers` mapping choosing the closest matching exception class.
+  Custom synchronous handlers return safe HTTP exceptions, including for
+  errors reaching the commit handler.
+- Separate request/response attribute and relationship schemas. Document
+  writable computed attributes, readOnly/writeOnly flags, descriptions, defaults
+  and formats; infer computed types from annotations or Swagger metadata.
+- Add typed included-resource unions where configured, richer JSON:API error
+  objects, relationship-specific links, and tag/Swagger UI metadata coverage.
+  Fix Flask float/example mapping without discarding sibling schema properties.
+
+## Pagination, relationships and performance
+
+- Counts use the filtered/scoped result instead of model-wide totals. FastAPI
+  related `meta.count` and `meta.total` describe the filtered collection; use
+  `len(data)` for page size.
+- Fix first/previous/next/last links, exact page-boundary behavior, URL encoding
+  and preservation of query options. Following a numbered-page link uses
+  offset/limit. Related links retain their parent relationship URL.
+- Honor Flask named relationship number/size pagination and explicit offset/limit
+  precedence. Malformed/nonpositive numbered inputs fall back to the first
+  page without losing a valid limit. Page nested to-many includes per parent.
+- Restore eager loading for includes. Add server-owned
+  `RELATIONSHIP_LOAD_STRATEGY`: `joined` (default), `selectin`, or `auto`
+  (joined to-one, select-in to-many), with special-loader/dialect fallbacks.
+- Batch eligible Flask relationship-list filtering, query relationship pages
+  before materialization, and avoid redundant dynamic-include counts.
+- Enable conservative root-page dynamic one-to-many include batching by default
+  with `DYNAMIC_INCLUDE_BATCHING=True`. Grouped totals and window queries apply
+  each parent's page independently. Custom policies/scopes, unsupported query
+  shapes/dialects and other ineligible cases retain prior paths. Pending edits
+  and transaction changes invalidate request-local prefetched data.
+- Remove ordinary ordering from eligible count-query clones while preserving
+  scoped predicates, SQL-row count semantics and the sorted page query. Custom,
+  limited, distinct/grouped, locking and other unsupported shapes fall back.
+- Reduce built-in serialization expression-proxy allocations while preserving
+  permission callbacks, field order and application override behavior.
+- Add request CPU/wall, SQL/count, ORM-load and allocation telemetry fixtures.
+  [Performance notes](docs/performance.md) contain historical SQLite experiments
+  and qualifications; they are not current production speed guarantees.
+
+## Changed defaults and upgrade checklist
+
+`DEFAULT_PAGE_LIMIT` remains 250. `MAX_PAGE_LIMIT` drops from **100000 to 1000**.
+New request-complexity defaults are:
+
+| Setting | Default |
+| --- | ---: |
+| `MAX_BULK_ITEMS` | 1000 |
+| `MAX_INCLUDE_DEPTH` | 5 |
+| `MAX_INCLUDE_PATHS` | 25 |
+| `MAX_INCLUDED_RESOURCES` | 1000 |
+| `MAX_FILTER_LENGTH` | 16384 |
+| `MAX_FILTER_DEPTH` | 10 |
+| `MAX_FILTER_CLAUSES` | 100 |
+| `MAX_FILTER_VALUES` | 1000 |
+| `MAX_BRACKET_FILTERS` | 25 |
+| `MAX_SORT_TERMS` | 10 |
+| `MAX_AUTHORIZATION_SCAN` | 10000 |
+| `MAX_REQUEST_BODY_BYTES` | 1048576 |
+| `MAX_JSON_DEPTH` | 20 |
+| `MAX_REQUEST_RESOURCES` | 2000 |
+
+Flask snapshots configuration per app and supplies a body-size limit when
+`MAX_CONTENT_LENGTH` is unset. Configure Flask through `app.config`; configure
+standalone FastAPI SAFRS defaults before constructing the adapter.
+
+Before upgrading, review custom filter declarations, FastAPI decorator/policy
+usage, row scopes, POST-upsert permissions, returned-write read permissions,
+computed setters, date formats, large pages/documents, JSONType storage and
+clients that change relationships through resource PATCH. Regenerate clients
+where schema or RPC response changes affect them. Base Python requirements
+(`>=3.10,<4`) and declared Python dependency constraints are unchanged.
+
+## Examples, tests and known limits
+
+- Expand RPC examples and add an authorization-registry example; update JWT,
+  filtering and database demos for current policy contracts.
+- Docker FastAPI demo uses Node 24, git, locked `npm ci`, an updated frontend
+  dependency set and GitHub JSON:API client source with local-vendor support.
+  Reuse image-installed frontend dependencies during development and report
+  startup success after checking child-process liveness.
+- Add regression sources for authorization, policy/filter boundaries, request
+  sessions, commits, parsing, computed attributes, schemas, RPCs, pagination,
+  includes and scoped count plans. Add an isolated optional LogicBank check.
+- Add Hypothesis helper/HTTP properties, smoke/deep profiles, stateful campaigns,
+  recursive documents and backend parity checks under `fuzz/`. Retain the
+  partial-PATCH finding and its regression.
+- Add a selected JSON:API 1.2 draft audit and known-gap baseline. This is not a
+  full compliance claim: media negotiation, linkage, sparse fields, several
+  write/status rules and adapter differences remain documented in
+  [the audit](tests/jsonapi/README.md).
+- FastAPI remains experimental. Structurally invalid bodies may return 422 on
+  FastAPI versus 400 on Flask; unknown-sort and create-Location differences
+  remain. See [adapter parity](docs/fastapi-parity.md).
+- No runtime suite was executed while preparing these notes. Historical test
+  counts in performance/fuzz documents apply to their named revisions and
+  environments. Full core test machinery remains on T14; these notes do not
+  establish a green current full-suite run.
