@@ -1,22 +1,56 @@
 # SAFRS 3.3.0 release notes
 
-Compared with the published PyPI **3.2.0** package. Candidate source:
-`85d4120c6bd4947050a10a94f30fa68a05a72009`. These notes describe the local
-candidate; they do not assert that 3.3.0 has been published or release-qualified.
+These notes compare the published PyPI **3.2.0** package with candidate
+`1c73bff3c3ed2bb39c8c4da358b9c97cd967f5c9`.
 
-The comparison covers 82 commits and 116 changed tracked files. See the
+The comparison covers 87 commits and 120 changed tracked files. See the
 [complete file and commit inventory](docs/changes-3.2.0-to-3.3.0.md).
 Flask and experimental FastAPI support already existed in 3.2.0.
+
+> **Before upgrading** — Applications with existing SAFRS `JSONType` data
+> need a migration. The new decoder cannot read legacy pickle-backed rows.
+> Review [storage changes](#writes-parsing-and-storage) and the
+> [upgrade checklist](#changed-defaults-and-upgrade-checklist) first.
 
 ## Highlights
 
 - Explicit cross-resource authorization, query scoping and optional SQL-backed
   row/field grants on both adapters.
 - Request-bound FastAPI SQLAlchemy sessions and commit-before-success handling.
+- Compatibility with SQLAlchemy 2.1.10 and FastAPI 0.168.4, with regression
+  coverage for SQLAlchemy 2.0.48 and FastAPI 0.136.3.
 - Safer computed attributes, shared RPC contracts and richer generated schemas.
 - Bounded request complexity, stricter filters and safer diagnostics.
 - Relationship loading, scoped counts, nested include pagination and page-link fixes.
 - Expanded regression, performance, JSON:API audit and isolated fuzz tooling.
+
+## SQLAlchemy and FastAPI compatibility
+
+- **SQLAlchemy** — SAFRS imports on 2.1.10 using the public `AppenderQuery`
+  API for dynamic relationship counts. Custom count and limit hooks still run.
+  Custom column types without a concrete Python type now behave consistently
+  across 2.0 and 2.1 during parsing, filtering, ID generation and schema
+  generation. Authorization still rejects unsupported primary-key types.
+- **FastAPI** — Explicit policies recognize sync and async dependencies,
+  generators and OAuth scopes across both tested versions. Overrides retain
+  their scopes. Policy generators share the request's cancellation scope on
+  0.168.4, so cleanup can reject a write before commit and trigger rollback.
+  Route tests also check dependencies on nested routers.
+- The package requires `SQLAlchemy>=2.0.48` and `fastapi[standard]>=0.135.1`.
+  Neither dependency has an upper bound. The CI matrix covers the four
+  combinations below.
+
+### Local verification on Python 3.12
+
+| FastAPI | SQLAlchemy 2.0.48 | SQLAlchemy 2.1.10 |
+| --- | ---: | ---: |
+| 0.136.3 | 845 passed | 845 passed |
+| 0.168.4 | 845 passed | 845 passed |
+
+Each combination passed 745 core tests, 58 performance tests, one LogicBank
+integration test and 41 smoke fuzz tests. Installed-wheel imports and
+`pip check` passed in each environment. Both the wheel and source distribution
+passed `twine check --strict`. These results cover the local matrix only.
 
 ## Authorization and request boundaries
 
@@ -106,8 +140,11 @@ See [security hardening](docs/security-hardening.md) and
   parser and computed-attribute hooks. DateTime accepts a space separator;
   values such as `2024-02-29T01:02:03` now fail with 400.
 - `JSONType` changes from `PickleType` to a BLOB `TypeDecorator` storing UTF-8
-  JSON bytes. Review existing stored values before upgrading: historical
-  pickle-backed blobs are not automatically migrated by the new JSON decoder.
+  JSON bytes. In a synthetic SQLite upgrade, a row written and read by 3.2.0
+  raised `UnicodeDecodeError` on 3.3.0. New rows round-tripped successfully.
+  There is no automatic conversion. Back up affected databases and rehearse
+  conversion on a copy before upgrading. Verify row counts and JSON values
+  before switching writers. Never unpickle untrusted data.
 
 ## Computed attributes and RPCs
 
@@ -213,8 +250,9 @@ Before upgrading, review custom filter declarations, FastAPI decorator/policy
 usage, row scopes, POST-upsert permissions, returned-write read permissions,
 computed setters, date formats, large pages/documents, JSONType storage and
 clients that change relationships through resource PATCH. Regenerate clients
-where schema or RPC response changes affect them. Base Python requirements
-(`>=3.10,<4`) and declared Python dependency constraints are unchanged.
+where schema or RPC response changes affect them. The wheel retains the Python
+requirement `>=3.10,<4`. The repository's `requirements.txt` now specifies
+`fastapi[standard]>=0.135.1` and pins Flask-Cors to 6.0.5.
 
 ## Examples, tests and known limits
 
@@ -237,7 +275,3 @@ where schema or RPC response changes affect them. Base Python requirements
 - FastAPI remains experimental. Structurally invalid bodies may return 422 on
   FastAPI versus 400 on Flask; unknown-sort and create-Location differences
   remain. See [adapter parity](docs/fastapi-parity.md).
-- No runtime suite was executed while preparing these notes. Historical test
-  counts in performance/fuzz documents apply to their named revisions and
-  environments. Full core test machinery remains on T14; these notes do not
-  establish a green current full-suite run.

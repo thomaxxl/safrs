@@ -1,6 +1,6 @@
 # Complete change inventory: PyPI 3.2.0 to current 3.3.0 source
 
-Candidate: `85d4120c6bd4947050a10a94f30fa68a05a72009`. Baseline tag: `0c2af4af9d29af9b59e8f1739c529e95a27fb766`.
+Candidate: `1c73bff3c3ed2bb39c8c4da358b9c97cd967f5c9`. Baseline tag: `0c2af4af9d29af9b59e8f1739c529e95a27fb766`.
 
 See [release notes](../RELEASE_NOTES.md) for behavior and migration details.
 
@@ -13,10 +13,11 @@ The published wheel and source distribution were downloaded from the version-spe
 
 ## Every tracked file changed
 
-116 files; additions/deletions are Git line counts against the verified tag. A = added, M = modified. Paths and counts exclude these newly authored release documents and ignored build/cache artifacts.
+120 files changed. Git counts 21,525 additions and 7,496 deletions against the verified tag. A = added, M = modified. Paths and counts exclude these newly authored release documents and ignored build/cache artifacts.
 
 | Status | File | Added lines | Deleted lines |
 | --- | --- | ---: | ---: |
+| M | [.github/workflows/python-app.yml](../.github/workflows/python-app.yml) | 50 | 22 |
 | M | [.gitignore](../.gitignore) | 2 | 0 |
 | M | [README.md](../README.md) | 28 | 3 |
 | A | [docs/authorization-registry.md](../docs/authorization-registry.md) | 150 | 0 |
@@ -51,29 +52,30 @@ The published wheel and source distribution were downloaded from the version-spe
 | A | [fuzz/http_properties.py](../fuzz/http_properties.py) | 276 | 0 |
 | A | [fuzz/properties.py](../fuzz/properties.py) | 222 | 0 |
 | M | [pyproject.toml](../pyproject.toml) | 1 | 1 |
+| M | [requirements.txt](../requirements.txt) | 2 | 2 |
 | M | [safrs/__about__.py](../safrs/__about__.py) | 1 | 1 |
 | M | [safrs/__init__.py](../safrs/__init__.py) | 8 | 0 |
 | M | [safrs/api_doc.py](../safrs/api_doc.py) | 67 | 4 |
 | M | [safrs/api_methods.py](../safrs/api_methods.py) | 47 | 19 |
-| M | [safrs/attr_parse.py](../safrs/attr_parse.py) | 12 | 15 |
-| A | [safrs/authorization.py](../safrs/authorization.py) | 1134 | 0 |
-| M | [safrs/base.py](../safrs/base.py) | 1050 | 125 |
+| M | [safrs/attr_parse.py](../safrs/attr_parse.py) | 15 | 27 |
+| A | [safrs/authorization.py](../safrs/authorization.py) | 1137 | 0 |
+| M | [safrs/base.py](../safrs/base.py) | 1049 | 125 |
 | M | [safrs/config.py](../safrs/config.py) | 33 | 6 |
 | M | [safrs/errors.py](../safrs/errors.py) | 15 | 40 |
 | M | [safrs/fastapi/api.py](../safrs/fastapi/api.py) | 1252 | 415 |
-| A | [safrs/fastapi/authorization.py](../safrs/fastapi/authorization.py) | 149 | 0 |
+| A | [safrs/fastapi/authorization.py](../safrs/fastapi/authorization.py) | 179 | 0 |
 | M | [safrs/fastapi/relationships.py](../safrs/fastapi/relationships.py) | 12 | 2 |
 | M | [safrs/fastapi/schemas/examples.py](../safrs/fastapi/schemas/examples.py) | 34 | 5 |
-| M | [safrs/fastapi/schemas/from_sqlalchemy.py](../safrs/fastapi/schemas/from_sqlalchemy.py) | 70 | 12 |
+| M | [safrs/fastapi/schemas/from_sqlalchemy.py](../safrs/fastapi/schemas/from_sqlalchemy.py) | 72 | 18 |
 | M | [safrs/fastapi/schemas/jsonapi_primitives.py](../safrs/fastapi/schemas/jsonapi_primitives.py) | 16 | 2 |
 | M | [safrs/fastapi/schemas/registry.py](../safrs/fastapi/schemas/registry.py) | 74 | 21 |
-| M | [safrs/filtering.py](../safrs/filtering.py) | 341 | 38 |
+| M | [safrs/filtering.py](../safrs/filtering.py) | 342 | 38 |
 | M | [safrs/json_encoder.py](../safrs/json_encoder.py) | 1 | 1 |
-| M | [safrs/jsonapi.py](../safrs/jsonapi.py) | 311 | 115 |
+| M | [safrs/jsonapi.py](../safrs/jsonapi.py) | 311 | 116 |
 | M | [safrs/jsonapi_attr.py](../safrs/jsonapi_attr.py) | 71 | 6 |
 | M | [safrs/jsonapi_context.py](../safrs/jsonapi_context.py) | 32 | 16 |
 | M | [safrs/jsonapi_filters.py](../safrs/jsonapi_filters.py) | 159 | 46 |
-| M | [safrs/jsonapi_formatting.py](../safrs/jsonapi_formatting.py) | 66 | 40 |
+| M | [safrs/jsonapi_formatting.py](../safrs/jsonapi_formatting.py) | 66 | 41 |
 | M | [safrs/model_config.py](../safrs/model_config.py) | 2 | 0 |
 | A | [safrs/query_count.py](../safrs/query_count.py) | 56 | 0 |
 | A | [safrs/relationship_read.py](../safrs/relationship_read.py) | 242 | 0 |
@@ -82,9 +84,10 @@ The published wheel and source distribution were downloaded from the version-spe
 | A | [safrs/runtime.py](../safrs/runtime.py) | 46 | 0 |
 | M | [safrs/safrs_api.py](../safrs/safrs_api.py) | 289 | 52 |
 | M | [safrs/safrs_init.py](../safrs/safrs_init.py) | 101 | 6 |
-| M | [safrs/safrs_types.py](../safrs/safrs_types.py) | 55 | 18 |
-| M | [safrs/swagger_doc.py](../safrs/swagger_doc.py) | 114 | 153 |
+| M | [safrs/safrs_types.py](../safrs/safrs_types.py) | 58 | 31 |
+| M | [safrs/swagger_doc.py](../safrs/swagger_doc.py) | 116 | 154 |
 | M | [safrs/tx.py](../safrs/tx.py) | 42 | 4 |
+| M | [safrs/util.py](../safrs/util.py) | 10 | 0 |
 | M | [setup.py](../setup.py) | 1 | 1 |
 | A | [tests/check_fastapi_logicbank.py](../tests/check_fastapi_logicbank.py) | 55 | 0 |
 | A | [tests/jsonapi/README.md](../tests/jsonapi/README.md) | 69 | 0 |
@@ -102,8 +105,8 @@ The published wheel and source distribution were downloaded from the version-spe
 | A | [tests/test_authorization_registry.py](../tests/test_authorization_registry.py) | 1332 | 0 |
 | A | [tests/test_demo_dependency_hygiene.py](../tests/test_demo_dependency_hygiene.py) | 88 | 0 |
 | A | [tests/test_docs_security.py](../tests/test_docs_security.py) | 237 | 0 |
-| A | [tests/test_fastapi_authorization_contract.py](../tests/test_fastapi_authorization_contract.py) | 611 | 0 |
-| A | [tests/test_fastapi_dependencies.py](../tests/test_fastapi_dependencies.py) | 488 | 0 |
+| A | [tests/test_fastapi_authorization_contract.py](../tests/test_fastapi_authorization_contract.py) | 638 | 0 |
+| A | [tests/test_fastapi_dependencies.py](../tests/test_fastapi_dependencies.py) | 497 | 0 |
 | M | [tests/test_fastapi_error_handling.py](../tests/test_fastapi_error_handling.py) | 102 | 25 |
 | M | [tests/test_fastapi_jsonapi_shape.py](../tests/test_fastapi_jsonapi_shape.py) | 46 | 2 |
 | M | [tests/test_fastapi_parity_semantics.py](../tests/test_fastapi_parity_semantics.py) | 189 | 1 |
@@ -116,6 +119,7 @@ The published wheel and source distribution were downloaded from the version-spe
 | A | [tests/test_jsonapi_attr_runtime.py](../tests/test_jsonapi_attr_runtime.py) | 173 | 0 |
 | A | [tests/test_jsonapi_filters_context.py](../tests/test_jsonapi_filters_context.py) | 254 | 0 |
 | A | [tests/test_openapi_helper_coverage.py](../tests/test_openapi_helper_coverage.py) | 246 | 0 |
+| M | [tests/test_packaging_extras.py](../tests/test_packaging_extras.py) | 10 | 2 |
 | A | [tests/test_policy_boundaries.py](../tests/test_policy_boundaries.py) | 355 | 0 |
 | A | [tests/test_policy_filter_contracts.py](../tests/test_policy_filter_contracts.py) | 265 | 0 |
 | A | [tests/test_relationship_include_count.py](../tests/test_relationship_include_count.py) | 251 | 0 |
@@ -123,7 +127,7 @@ The published wheel and source distribution were downloaded from the version-spe
 | A | [tests/test_request_edge_contracts.py](../tests/test_request_edge_contracts.py) | 331 | 0 |
 | A | [tests/test_rpc_runtime.py](../tests/test_rpc_runtime.py) | 276 | 0 |
 | A | [tests/test_runtime_helper_coverage.py](../tests/test_runtime_helper_coverage.py) | 231 | 0 |
-| A | [tests/test_schema_edge_contracts.py](../tests/test_schema_edge_contracts.py) | 146 | 0 |
+| A | [tests/test_schema_edge_contracts.py](../tests/test_schema_edge_contracts.py) | 162 | 0 |
 | A | [tests/test_scoped_count_plans.py](../tests/test_scoped_count_plans.py) | 373 | 0 |
 | A | [tests/test_security_reassessment.py](../tests/test_security_reassessment.py) | 404 | 0 |
 | A | [tests/test_security_regressions.py](../tests/test_security_regressions.py) | 1419 | 0 |
@@ -136,7 +140,7 @@ The published wheel and source distribution were downloaded from the version-spe
 
 ## Packaged runtime source comparison
 
-All changed/new tracked files under the primary `safrs/` package are listed below. SHA-256 values describe file bytes, independently of Git object hashes. Baseline hashes are taken directly from the published wheel; new modules have no baseline. Other repository changes are covered above.
+All changed/new tracked files under the primary `safrs/` package are listed below. SHA-256 values describe file bytes, independently of Git object hashes. Baseline hashes use the verified 3.2.0 tag. New modules have no baseline. Other repository changes are covered above.
 
 | Module | PyPI 3.2.0 SHA-256 | Candidate SHA-256 |
 | --- | --- | --- |
@@ -144,25 +148,25 @@ All changed/new tracked files under the primary `safrs/` package are listed belo
 | `safrs/__init__.py` | `df5a8df5e853fee496c699c12d043745428a6701a0b716826aa591c33d26f10a` | `98e099dd9fa871f7af3f750e0a93ae4bc523368862351d2d919c03a5dec291bd` |
 | `safrs/api_doc.py` | `53d8db67d2479b46cd7b660ae43022518d3659e0f851640a8d4ccfabdccaa94e` | `341b8679ee356b050377a41ea791cc1aa89dbc5715bdb09e063deeeb2d6b2674` |
 | `safrs/api_methods.py` | `ee8d14e945ca8e809e2ca6e285b4cf5fdbc607be061ada7f7f6879e0c7f1da79` | `dfcb4f9070f50b660abcd2227e307012342769c0363db2da9cc3b4a4a37580ed` |
-| `safrs/attr_parse.py` | `62d1f29a795cbcea07b35aeb075880c64a96683567b2a03abc55b66d29f854f3` | `78e6c6dd321f5fa154507b589fdcf446a5c0cf9b604b7b720b183980ea7e759a` |
-| `safrs/authorization.py` | `new` | `70c3d31f3131ea7e46f72af9fd087dce65dde34a5d8cfc8f4cddbe09670ccec8` |
-| `safrs/base.py` | `b48e2f557907425ff3cbd34565bfe9194027ec80915f6c1120a6acd28edbd5ab` | `4060a0534007bf0335faf4d864890469b8bce0a81c90d0622d7f74016ea47adc` |
+| `safrs/attr_parse.py` | `62d1f29a795cbcea07b35aeb075880c64a96683567b2a03abc55b66d29f854f3` | `0eac94186d8251b01ed265e298fe13b1746fbc64a02093271e3d436acc388b2d` |
+| `safrs/authorization.py` | `new` | `a575bc315bc827d5280d5f31736f35315ee043fdb704c85f76270bef91d79c81` |
+| `safrs/base.py` | `b48e2f557907425ff3cbd34565bfe9194027ec80915f6c1120a6acd28edbd5ab` | `28fc00857c4d9f18f0451438e1119a683647d888d454a4cb7d70e71d0209faef` |
 | `safrs/config.py` | `7babc1eea24d7144c88f489d3f41a9be64857559381ddf9fee37c770b8ad426a` | `62ddb6daca886d843841a3130edf551010dd91e6d7c2d021546b6fd082d9c003` |
 | `safrs/errors.py` | `bfe7f850d77f8f9504815bb67cab926d4923ce28008d3de60992c64f89d892d6` | `d809bbb20e8304cf116aa32bc9589e40a54b9ff200fd63bd1a4108431376542f` |
 | `safrs/fastapi/api.py` | `08a42d8b08f9eb4ff47e532b86c6a73039246ae2b9df0f73ce5d5e090a0dd33e` | `99e146e27e9ba0101d9cf7d263f794a422fc9f503cf6cf5bc0cf0b16ad8e48f5` |
-| `safrs/fastapi/authorization.py` | `new` | `e20b2e273f28095919e1f4e326d0b2fb555bcc9d743744d9017ae56f18a3290e` |
+| `safrs/fastapi/authorization.py` | `new` | `44826ceeef45b864f915c79abc4b6eddaf783214f9991f264a00ed893aae5714` |
 | `safrs/fastapi/relationships.py` | `a3f32e5fae63c46558d4592f0f1e87716ddea729c8cfa5c1c26bcda2f9c70d57` | `05232b39fd5499a0a2a6d0e3778978f2c4350b9987c13697355df74ee72e56f7` |
 | `safrs/fastapi/schemas/examples.py` | `88c6d70e4541ccabdfcbab71eba1f55b03af838cffed0dd28fc774d8bdc5fa2b` | `9f205405882f8544fd34c1b408498f24ad39389c8a3697e135df8926da77966d` |
-| `safrs/fastapi/schemas/from_sqlalchemy.py` | `cd3bb5dd99b8dcdaa778e4b7ef1aeed0a9868623e4d6b9da1f2780a1fbfd4ef2` | `d1459c483e33df582b88d52c50b235bfe3de436bbcbdc24c886df687ea4d5a6b` |
+| `safrs/fastapi/schemas/from_sqlalchemy.py` | `cd3bb5dd99b8dcdaa778e4b7ef1aeed0a9868623e4d6b9da1f2780a1fbfd4ef2` | `2f1790d81c25cd6b4542775ce646a758bae7a96a34247cee4caf7f729ca62188` |
 | `safrs/fastapi/schemas/jsonapi_primitives.py` | `3f65b1884da491ff59a2bf144f19440e685fb37d8f52e63c02efa7a4ff79fa76` | `91cea315cf3e531c3ec22df681c4f80f72f848a00f3695e677d70153fe2ffeec` |
 | `safrs/fastapi/schemas/registry.py` | `58fe3f4a0b2766047e9ab184fa82dcb6791e26a72884efe15484a95ab626a8ee` | `84809dcfceb0c21f8eb9b4f8d7f7361f5eeac8344a75d853357e6fda3c69f4f0` |
-| `safrs/filtering.py` | `206f1c3eceb1f74f17b19a589aac1e83db2b1a301fa71ba9116e3767de0c5c88` | `1e20bd15e4cd75baf7151dae54cc8e15d45774a7f7a02f0794df17f57e8b7e28` |
+| `safrs/filtering.py` | `206f1c3eceb1f74f17b19a589aac1e83db2b1a301fa71ba9116e3767de0c5c88` | `3915a4901e5e37ee716332d77fe18e53d0d1adc8623887df394b59652101870f` |
 | `safrs/json_encoder.py` | `f780231e5666c6dc37db69af3ad1348b63f36f25f67a50b9d0c3444225d6eb27` | `55e54a8aa323d78618322877ca527cb706246ac791ddb5f3d844c6eef39f310d` |
-| `safrs/jsonapi.py` | `6202ce35d9a83e04e13a3f2001036d1a44f88d4385b1fb41a03e93da8762267c` | `981d2b6381a9b850230696a7cea49b09b38e501700c0cd55d4602379c197a502` |
+| `safrs/jsonapi.py` | `6202ce35d9a83e04e13a3f2001036d1a44f88d4385b1fb41a03e93da8762267c` | `baac2118bf002889787a98ef4b5347f437957c0f8fbdd9549d817d5b4d4aa6e0` |
 | `safrs/jsonapi_attr.py` | `89bc68fe016f2b259fa6c6cdf6901d06b43f20c0fa8488d91e32a159f9a0b428` | `5be5a5fad478dfc125c1d1a698ea2863b3b53fe6cbbec80a170cbf8d827cd7eb` |
 | `safrs/jsonapi_context.py` | `07a562e6cc1b6cfb685889a288018dba62cfb2e29744f955d86538806bb1e445` | `e04a725db0cf1c23f89ef801ada78845d5850fa698c07cd9ec71e59ec7f6340d` |
 | `safrs/jsonapi_filters.py` | `7f849c5ba51d18f095f04904109574979b382fda9447873e1b5228bf7b38feca` | `47f8845334ea5786559bedbc1df75d09814ef7d04fc529c2cfaed57e8b1c0d9c` |
-| `safrs/jsonapi_formatting.py` | `148a2c9588f9fb199dbdbe9c9b92ea7f02d3790996656c0ee1e45509198ba6f5` | `38dba81e449f27911fad7f8cd76aa18c5eec8a9d609168f39719f5f097cbbea5` |
+| `safrs/jsonapi_formatting.py` | `148a2c9588f9fb199dbdbe9c9b92ea7f02d3790996656c0ee1e45509198ba6f5` | `e76d5183cdaea78a16b240a62bbc6cef294625d6223cd733840893acfcb01c45` |
 | `safrs/model_config.py` | `67e0221953ba40def54a5a0b5f1a9403547ee627abb176acaa76a9afc3ff004c` | `876470a894cb3cdaf7ffe2c2917894033d62c929e186662942c40123a60ed313` |
 | `safrs/query_count.py` | `new` | `1b00120462262b0190010d222a3318d4ae351f521aba32d025d8cf4913eba68a` |
 | `safrs/relationship_read.py` | `new` | `504e2c6fadb7a7d7f97d54d497808101d7729570898a2585bc097a4966e49e79` |
@@ -171,14 +175,20 @@ All changed/new tracked files under the primary `safrs/` package are listed belo
 | `safrs/runtime.py` | `new` | `9b269086a23d1dbb52bd3d173d669bcf57fe69a90d202317a093686bc7cb5f38` |
 | `safrs/safrs_api.py` | `a7a9a7aa8db161af667c4a2526b80e5601be02a472fdd51665ac788ebf236f80` | `db5c05d238fc5bdaf826592f3d318d08224b4f9c6ee1bacdaa06d58a6cf8f453` |
 | `safrs/safrs_init.py` | `5c807a1d529d31cfc3d3938b1496d0dfd6f96e49ac6efdd1ceed23d384b2193e` | `c1f68d47dbf453552ba40fa5177aa58bf087eda3cb10c96b0dd6a787fa7e4417` |
-| `safrs/safrs_types.py` | `7075f63a590119eb988072bd8bd82b7e97e186ec9e3cb675362843f608f15e5f` | `2db29163697f548eafad01231f14b29d9cd6a6ac960f6a2d7820a200b13a2072` |
-| `safrs/swagger_doc.py` | `df4e712acb11eba1badbc5401bfb0ad8d236a2df6d224b4e60b04798e9fb5280` | `535e54159212795173ad6763ebfed4d549f13216fa71cc7645dea1835fee5ba6` |
+| `safrs/safrs_types.py` | `7075f63a590119eb988072bd8bd82b7e97e186ec9e3cb675362843f608f15e5f` | `22213c33694c448508905cbbe074e59a6aa6b972004a8746295b9c9f560af95f` |
+| `safrs/swagger_doc.py` | `df4e712acb11eba1badbc5401bfb0ad8d236a2df6d224b4e60b04798e9fb5280` | `f894fb993b89db753ea90221f0c3ba39975a834197329f943443f911cfd0636e` |
 | `safrs/tx.py` | `83e8901c91dba93b50d2058e9b10adb3f9ab3bc156199741860f9d98756cc02a` | `e4a6a1d3784c630192def2448f2ed11c632ab9dce5018c05e4f91cfd2906d474` |
+| `safrs/util.py` | `120036ccbd1a3a9214cf7249e770a305009439ae36dcefa702f477218fbfa9af` | `8c770305e61d84c022358a29c3a106a9a618cf1a7b98f5e83b4f72411ae0f163` |
 
 ## All commits after 3.2.0
 
 Newest first, including merge commits. Commit subjects are historical descriptions; final supported behavior is summarized in the release notes.
 
+- [`1c73bff`](https://github.com/thomaxxl/safrs/commit/1c73bff3c3ed2bb39c8c4da358b9c97cd967f5c9) Lift FastAPI cap and test both FastAPI versions against both SQLAlchemy versions
+- [`70c53b4`](https://github.com/thomaxxl/safrs/commit/70c53b49bc0ed0201beba93a174778eb2e2e0299) Preserve FastAPI policy resolution and generator cleanup across router and dependency changes
+- [`009ce6e`](https://github.com/thomaxxl/safrs/commit/009ce6e67728b6eac70fefea7f22868073bd320e) Bound FastAPI to supported routing API and update Flask-Cors
+- [`c28518d`](https://github.com/thomaxxl/safrs/commit/c28518dd6071ddd8fa52c1681ef31519e51082af) Exercise SAFRS with SQLAlchemy 2.0.48 and 2.1.10 in CI
+- [`7fcfae8`](https://github.com/thomaxxl/safrs/commit/7fcfae81fbe00cfb0273892f3c639934104ca475) Support SQLAlchemy 2.1 dynamic relationships and unknown column types
 - [`85d4120`](https://github.com/thomaxxl/safrs/commit/85d4120c6bd4947050a10a94f30fa68a05a72009) Bump SAFRS version to 3.3.0
 - [`4d9a00c`](https://github.com/thomaxxl/safrs/commit/4d9a00c6eca782f8f81717bfc884823efc8f31ba) Reject missing or changed resource PATCH linkage before writing attributes on both adapters
 - [`aedcc9b`](https://github.com/thomaxxl/safrs/commit/aedcc9b31c67fc0b426e41641f37258a00e0fbf6) Keep numbered pagination on the first page and preserve valid limits for nonpositive inputs
@@ -265,10 +275,8 @@ Newest first, including merge commits. Commit subjects are historical descriptio
 ## Reproduce the repository comparison
 
 ```sh
-git diff --stat 3.2.0 85d4120c6bd4947050a10a94f30fa68a05a72009
-git diff --name-status 3.2.0 85d4120c6bd4947050a10a94f30fa68a05a72009
-git diff 3.2.0 85d4120c6bd4947050a10a94f30fa68a05a72009
-git log --oneline 3.2.0..85d4120c6bd4947050a10a94f30fa68a05a72009
+git diff --stat 3.2.0 1c73bff3c3ed2bb39c8c4da358b9c97cd967f5c9
+git diff --name-status 3.2.0 1c73bff3c3ed2bb39c8c4da358b9c97cd967f5c9
+git diff 3.2.0 1c73bff3c3ed2bb39c8c4da358b9c97cd967f5c9
+git log --oneline 3.2.0..1c73bff3c3ed2bb39c8c4da358b9c97cd967f5c9
 ```
-
-No runtime tests, dependency installation, remote transfer or publication were performed for this documentation comparison.
