@@ -13,7 +13,7 @@ from safrs.jsonapi import _build_location_header
 from safrs.rpc import parse_rpc_args
 from safrs.safrs_types import SAFRSID
 
-bounded = settings(max_examples=150, deadline=None, derandomize=True, database=None)
+bounded = settings()
 text = st.text(max_size=32)
 integer = st.integers(min_value=-(2**31), max_value=2**31 - 1)
 

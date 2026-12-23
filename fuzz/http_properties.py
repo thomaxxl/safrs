@@ -22,7 +22,7 @@ from safrs.fastapi import SafrsFastAPI
 
 
 db = SQLAlchemy()
-http_cases = settings(max_examples=40, deadline=None, derandomize=True, database=None)
+http_cases = settings()
 parents = st.integers(1, 3)
 sizes = st.integers(1, 5)
 offsets = st.integers(0, 9)
@@ -45,6 +45,7 @@ class Volume(SAFRSBase, db.Model):
     id = db.Column(db.Integer, primary_key=True)
     shelf_id = db.Column(db.ForeignKey(Shelf.id))
     rank = db.Column(db.Integer)
+    label = db.Column(db.String, nullable=True)
     pages = db.relationship("Leaf", order_by="Leaf.id")
 
 
