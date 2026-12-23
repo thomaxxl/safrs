@@ -9,7 +9,7 @@ import safrs
 from sqlalchemy.types import String
 from sqlalchemy.types import TypeDecorator, BLOB
 from .errors import ValidationError
-from .util import classproperty
+from .util import classproperty, column_python_type
 
 
 STRIP_SPECIAL = r"[^\w|%|:|/|-|_\-_\. ]"
@@ -28,7 +28,7 @@ def _static_column_sample(column: Any) -> Any:
     arg = getattr(default, "arg", None) if default is not None else None
     if arg is not None and not callable(arg):
         return arg
-    python_type = getattr(column.type, "python_type", None)
+    python_type = column_python_type(column)
     if python_type is int:
         return 0
     if python_type is datetime.datetime:
@@ -69,18 +69,8 @@ class SAFRSID:
         """
         Generate a jsonapi id
         """
-        # This is the case if an autoincrement id is expected:
-        try:
-            cls.columns[0].type.python_type
-        except NotImplementedError:
-            # This is the case if the type is not implemented, may happen with custom types
-            # eg. when using a custom type that does not implement python_type
-            safrs.log.debug(
-                f"SAFRSID.gen_id: NotImplementedError for python_type in {cls.columns[0].type} in {cls}"
-            )
-            return None
-
-        if cls.columns and len(cls.columns) == 1 and cls.columns[0].type.python_type == int:
+        python_type = column_python_type(cls.columns[0])
+        if python_type is None or (len(cls.columns) == 1 and python_type is int):
             return None
 
         # Some dialects support UUID

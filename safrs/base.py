@@ -188,8 +188,7 @@ from urllib.parse import urljoin, quote
 from flask import request, url_for, has_request_context, has_app_context, current_app, g
 from flask_sqlalchemy.model import Model
 from sqlalchemy.orm.session import make_transient
-from sqlalchemy.orm import Query
-from sqlalchemy.orm.dynamic import AppenderMixin
+from sqlalchemy.orm import AppenderQuery, Query
 from sqlalchemy import inspect as sqla_inspect
 from sqlalchemy.orm.interfaces import ONETOMANY, MANYTOONE, MANYTOMANY
 from sqlalchemy.ext.hybrid import hybrid_method, hybrid_property
@@ -2089,7 +2088,7 @@ class SAFRSBase(Model):
                 and rel_query._limit_clause is None
                 and isinstance(limit, int)
                 and limit >= 0
-                and getattr(rel_query.count, "__func__", None) in (Query.count, AppenderMixin.count)
+                and getattr(rel_query.count, "__func__", None) in (Query.count, AppenderQuery.count)
                 and getattr(rel_query.limit, "__func__", None) is Query.limit
                 and getattr(limited_query.count, "__func__", None) is Query.count
             ):

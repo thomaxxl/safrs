@@ -94,6 +94,7 @@ def test_unsupported_identity_type_cannot_register_but_docs_can_be_generated():
 
     assert _safe_column_python_type(UnknownId.columns[0]) is None
     assert UnknownId.gen_id() is None
+    assert _static_column_sample(UnknownId.columns[0]) == ""
     registry = AuthorizationRegistry(metadata=base.metadata)
     with pytest.raises(TypeError, match="unsupported"):
         registry.register(Unknown, key="unknown")
@@ -144,3 +145,18 @@ def test_composite_key_round_trip_with_custom_separator_and_zero():
     for malformed in ("eu_west", "eu::west::0"):
         with pytest.raises(ValidationError):
             Key.get_pks(malformed)
+
+
+def test_unknown_sqlalchemy_type_is_not_used_as_a_value_converter():
+    from typing import Any
+    from safrs.attr_parse import parse_attr
+    from safrs.filtering import coerce_filter_values
+    from safrs.fastapi.schemas.from_sqlalchemy import _safe_python_type
+
+    class Opaque(UserDefinedType):
+        cache_ok = True
+
+    column = Column(Opaque())
+    assert parse_attr(column, "opaque") == "opaque"
+    assert coerce_filter_values(column, "a,b", "custom") == ["a", "b"]
+    assert _safe_python_type(column) is Any

@@ -8,7 +8,6 @@ from urllib.parse import quote, urlencode
 # Response formatting follows filter -> sort -> paginate
 #
 import sqlalchemy
-import sqlalchemy.orm.dynamic
 import sqlalchemy.orm.collections
 import safrs
 from flask import request

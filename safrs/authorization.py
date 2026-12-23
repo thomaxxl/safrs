@@ -35,6 +35,7 @@ from sqlalchemy import (
 )
 
 import safrs
+from .util import column_python_type
 from .errors import NotFoundError, SystemValidationError, UnAuthorizedError, ValidationError
 
 
@@ -219,9 +220,11 @@ class AuthorizationRegistry:
             raise TypeError("Authorization V1 supports only single-column primary keys")
         pk_column = primary_keys[0]
         try:
-            python_type = pk_column.type.python_type
+            python_type = column_python_type(pk_column)
         except Exception as exc:
             raise TypeError("Authorization primary-key type is unsupported") from exc
+        if python_type is None:
+            raise TypeError("Authorization primary-key type is unsupported")
         if python_type is int:
             identity_kind = "integer"
         elif python_type is str:

@@ -14,6 +14,7 @@ from safrs.errors import SystemValidationError
 from safrs.config import is_debug
 import safrs
 from . import api_doc as _api_doc
+from .util import column_python_type
 from .rpc import is_reserved_rpc_query_param
 from safrs.jsonapi_attr import is_jsonapi_attr, jsonapi_attr_is_read_only, jsonapi_attr_is_write_only
 from typing import Any, Callable, Dict, List, Optional, Union, cast
@@ -203,7 +204,7 @@ def _resource_identifier_schema(resource_type: Optional[str] = None) -> dict[str
 
 def _safe_column_python_type(column: Column) -> Any:
     try:
-        return column.type.python_type
+        return column_python_type(column)
     except Exception:
         return None
 

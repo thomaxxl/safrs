@@ -1,7 +1,7 @@
 from typing import Any
 import datetime
-import safrs
 import sqlalchemy
+from .util import column_python_type
 from .errors import ValidationError
 
 
@@ -61,17 +61,8 @@ def parse_attr(column: Any, attr_val: Any) -> Any:
             column_name = getattr(column, "name", getattr(column, "key", "<unknown>"))
             raise ValidationError(f'Invalid value for attribute "{column_name}"') from exc
 
-    try:
-        column.type.python_type
-    except NotImplementedError as exc:
-        """
-        This happens when a custom type has been implemented, in which case the user/dev should know how to handle it:
-        override this method and implement the parsing
-        https://docs.python.org/2/library/exceptions.html#exceptions.NotImplementedError :
-        In user defined base classes, abstract methods should raise this exception when they require derived classes to override the method.
-        => simply return the attr_val for user-defined classes
-        """
-        safrs.log.debug("Attribute parsing failed (%s)", type(exc).__name__)
+    python_type = column_python_type(column)
+    if python_type is None:
         return attr_val
 
     # skip type coercion on JSON columns, since they could be anything
@@ -82,7 +73,7 @@ def parse_attr(column: Any, attr_val: Any) -> Any:
     if parsed:
         return parsed_value
     try:
-        attr_val = column.type.python_type(attr_val)
+        attr_val = python_type(attr_val)
     except (TypeError, ValueError, OverflowError) as exc:
         column_name = getattr(column, "name", getattr(column, "key", "<unknown>"))
         raise ValidationError(f'Invalid value for attribute "{column_name}"') from exc

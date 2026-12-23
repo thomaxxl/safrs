@@ -18,7 +18,6 @@ from typing import Any, Callable, Optional, cast
 #
 import safrs
 import sqlalchemy
-import sqlalchemy.orm.dynamic
 import sqlalchemy.orm.collections
 from flask import current_app, jsonify, make_response as flask_make_response, url_for, request
 from flask_restful_swagger_2 import Resource as FRSResource

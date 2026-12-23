@@ -12,6 +12,7 @@ from sqlalchemy.exc import ArgumentError
 
 from .jsonapi_attr import is_jsonapi_attr
 
+from .util import column_python_type
 from .errors import ValidationError
 from .config import get_config
 
@@ -236,10 +237,10 @@ def coerce_filter_values(model_attr: Any, raw_value: Any, attr_name: str) -> lis
         raise ValidationError(f'Filter for attribute "{attr_name}" requires a value')
 
     try:
-        model_type = model_attr.type.python_type
+        model_type = column_python_type(model_attr)
     except (AttributeError, NotImplementedError):
         return values
-    if model_type in {dict, list}:
+    if model_type in {None, dict, list}:
         return values
 
     coerced: list[Any] = []
