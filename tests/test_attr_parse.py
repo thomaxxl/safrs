@@ -22,9 +22,9 @@ JSONAPI_HEADERS = {
 @pytest.mark.parametrize(
     ("column_type", "type_name"),
     [
-        (sqlalchemy.DateTime, "datetime.datetime"),
-        (sqlalchemy.Date, "datetime.date"),
-        (sqlalchemy.Time, "datetime.time"),
+        (sqlalchemy.DateTime, "datetime"),
+        (sqlalchemy.Date, "date"),
+        (sqlalchemy.Time, "time"),
     ],
 )
 @pytest.mark.parametrize("invalid_value", ["not-a-date", ""])
@@ -37,7 +37,8 @@ def test_parse_attr_rejects_invalid_temporal_values(
         parse_attr(column, invalid_value)
 
     assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
-    assert f'Invalid {type_name} value "{invalid_value}"' in exc_info.value.message
+    assert exc_info.value.message == f"Validation Error: Invalid {type_name} value"
+    assert isinstance(exc_info.value.__cause__, ValueError)
 
 
 @pytest.mark.parametrize(
@@ -85,7 +86,9 @@ def test_parse_attr_rejects_custom_deserializer_errors(
     with pytest.raises(ValidationError) as exc_info:
         parse_attr(column, "invalid")
 
-    assert 'Invalid value "invalid" for attribute "custom_value"' in exc_info.value.message
+    assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
+    assert exc_info.value.message == 'Validation Error: Invalid value for attribute "custom_value"'
+    assert "custom conversion failed" not in exc_info.value.message
     assert isinstance(exc_info.value.__cause__, exception_type)
 
 
@@ -96,7 +99,9 @@ def test_parse_attr_rejects_sqlalchemy_coercion_errors(invalid_value: Any) -> No
     with pytest.raises(ValidationError) as exc_info:
         parse_attr(column, invalid_value)
 
-    assert f'Invalid value "{invalid_value}" for attribute "count"' in exc_info.value.message
+    assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
+    assert exc_info.value.message == 'Validation Error: Invalid value for attribute "count"'
+    assert str(invalid_value) not in exc_info.value.message
     assert isinstance(exc_info.value.__cause__, (TypeError, ValueError))
 
 
@@ -132,6 +137,7 @@ def test_invalid_date_requests_return_400_without_persisting_the_value() -> None
     )
 
     assert invalid_response.status_code == HTTPStatus.BAD_REQUEST
+    assert b"not-a-date" not in invalid_response.data
     assert invalid_response.get_json()["errors"][0]["code"] == str(HTTPStatus.BAD_REQUEST)
     with app.app_context():
         assert db.session.query(TemporalResource).count() == 0
@@ -162,6 +168,7 @@ def test_invalid_date_requests_return_400_without_persisting_the_value() -> None
     )
 
     assert invalid_patch_response.status_code == HTTPStatus.BAD_REQUEST
+    assert b"not-a-date" not in invalid_patch_response.data
     with app.app_context():
         resource = db.session.get(TemporalResource, int(resource_id))
         assert resource.some_date == datetime.date(2024, 2, 29)

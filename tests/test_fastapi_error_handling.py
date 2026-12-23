@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from contextvars import copy_context
 import json
+import logging
 from types import SimpleNamespace
 from typing import Any
 
@@ -39,10 +40,13 @@ def _request(query: str = "") -> Request:
     )
 
 
-def test_generic_error_debug_mode_without_flask_request_context(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("safrs.errors.is_debug", lambda: True)
-    err = GenericError("boom")
-    assert "boom" in err.message
+def test_generic_error_redacts_details_in_debug_without_flask_context(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.DEBUG, logger=safrs.log.name):
+        err = GenericError("private-error-marker")
+    assert err.status_code == 500
+    assert err.message == "Generic Error: Internal Server Error"
+    assert "Generic request failure (str)" in caplog.messages
+    assert "private-error-marker" not in caplog.text
 
 
 def test_fastapi_request_url_reset_handles_different_contexts() -> None:
@@ -175,34 +179,31 @@ def test_handle_safrs_exception_maps_dependency_rule_assertion_to_conflict(monke
     assert rollback_calls["count"] == 1
 
 
-def test_handle_safrs_exception_logs_traceback_in_debug(monkeypatch: pytest.MonkeyPatch) -> None:
-    app = FastAPI()
-    api = SafrsFastAPI(app)
-    rollback_calls = {"count": 0}
-    log_calls = {"error": 0, "exception": 0}
+def test_handle_safrs_exception_redacts_traceback_in_debug(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    api = SafrsFastAPI(FastAPI())
+    rollback_calls = []
 
     class Session:
-        info: dict[str, Any] = {}
-
         def rollback(self) -> None:
-            rollback_calls["count"] += 1
+            rollback_calls.append(True)
 
     monkeypatch.setattr(safrs, "DB", SimpleNamespace(session=Session()))
-    monkeypatch.setattr("safrs.fastapi.api.is_debug", lambda: True)
-    monkeypatch.setattr(safrs.log, "error", lambda *args, **kwargs: log_calls.__setitem__("error", log_calls["error"] + 1))
-    monkeypatch.setattr(
-        safrs.log,
-        "exception",
-        lambda *args, **kwargs: log_calls.__setitem__("exception", log_calls["exception"] + 1),
-    )
-
-    with pytest.raises(JSONAPIHTTPError) as exc_info:
-        api._handle_safrs_exception(RuntimeError("boom"))
+    with caplog.at_level(logging.DEBUG, logger=safrs.log.name), pytest.raises(JSONAPIHTTPError) as exc_info:
+        try:
+            raise RuntimeError("private-error-marker")
+        except RuntimeError as exc:
+            api._handle_safrs_exception(exc)
 
     assert exc_info.value.status_code == 500
-    assert log_calls["exception"] == 1
-    assert log_calls["error"] == 0
-    assert rollback_calls["count"] == 1
+    assert exc_info.value.payload["errors"][0]["detail"] == "Internal Server Error"
+    assert "private-error-marker" not in json.dumps(exc_info.value.payload)
+    assert "private-error-marker" not in caplog.text
+    records = [r for r in caplog.records if r.name == safrs.log.name and r.levelno >= logging.ERROR]
+    assert [r.getMessage() for r in records] == ["Unhandled SAFRS FastAPI error (RuntimeError)"]
+    assert all(r.exc_info is None and not r.exc_text for r in records)
+    assert rollback_calls == [True]
 
 
 def test_rpc_request_context_handles_multi_value_query_params() -> None:

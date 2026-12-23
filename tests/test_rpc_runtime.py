@@ -163,12 +163,18 @@ def test_bind_rpc_kwargs_validates_signature_contract() -> None:
 
     with pytest.raises(ValidationError) as missing_arg:
         bind_rpc_kwargs(required_kw, {})
-    assert "missing a required" in missing_arg.value.message
-    assert "'email'" in missing_arg.value.message
+    assert isinstance(missing_arg.value.__cause__, TypeError)
+    assert "missing a required" in str(missing_arg.value.__cause__)
+    assert "'email'" in str(missing_arg.value.__cause__)
 
     with pytest.raises(ValidationError) as unexpected_arg:
         bind_rpc_kwargs(required_kw, {"email": "a@example.com", "extra": "x"})
-    assert "got an unexpected keyword argument 'extra'" in unexpected_arg.value.message
+    assert isinstance(unexpected_arg.value.__cause__, TypeError)
+    assert "got an unexpected keyword argument 'extra'" in str(unexpected_arg.value.__cause__)
+
+    for error in (missing_arg.value, unexpected_arg.value):
+        assert error.status_code == 400
+        assert error.message == "Validation Error: Invalid RPC arguments"
 
 
 def test_normalize_rpc_result_handles_plain_and_resource_payloads() -> None:
