@@ -66,9 +66,9 @@ def current_session() -> Any:
     """Resolve the request session, retaining the legacy Flask/global fallback."""
     binding = _BINDING.get()
     if binding is None:
-        import safrs
+        from .runtime import get_db
 
-        return safrs.DB.session
+        return get_db().session
     if binding.session is None:
         raise RuntimeError("The SAFRS request session has expired")
     return binding.session
