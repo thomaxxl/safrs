@@ -77,3 +77,143 @@ def test_location_preserves_unicode_without_raw_header_breaks(identifier):
     url = urlsplit(location)
     assert not (url.scheme or url.netloc or url.query or url.fragment)
     assert unquote(url.path) == f"/rows/{identifier}/"
+
+
+def resource(children):
+    return {"type": "folders", "id": "root", "relationships": {"children": {"data": children}}}
+
+
+documents = st.recursive(
+    st.builds(lambda key: {"type": "files", "id": str(key)}, integer),
+    lambda child: st.builds(resource, st.lists(child, min_size=1, max_size=3)),
+    max_leaves=12,
+)
+
+
+def resource_count(node):
+    if node["type"] == "files":
+        return 1
+    return 1 + sum(map(resource_count, node["relationships"]["children"]["data"]))
+
+
+@bounded
+@given(st.lists(documents, min_size=1, max_size=4))
+def test_nested_jsonapi_resource_budget(rows):
+    import pytest
+    from safrs.errors import ValidationError
+    from safrs.request import validate_json_payload
+
+    payload = {"data": rows, "included": [{"type": "users", "id": "author"}]}
+    count = sum(map(resource_count, rows)) + 1
+    app = Flask(__name__)
+    app.config.update(MAX_JSON_DEPTH=256, MAX_REQUEST_RESOURCES=count)
+    with app.app_context():
+        validate_json_payload(payload)
+        app.config["MAX_REQUEST_RESOURCES"] = count - 1
+        with pytest.raises(ValidationError):
+            validate_json_payload(payload)
+
+
+@bounded
+@given(documents, text, integer, st.binary(max_size=64), st.datetimes())
+def test_nested_serialization_round_trip(row, title, size, content, created):
+    from safrs.json_encoder import SAFRSJSONEncoder
+
+    doc = {"data": row, "meta": {"title": title, "size": size, "bytes": content, "created": created}}
+    decoded = json.loads(json.dumps(doc, cls=SAFRSJSONEncoder))
+    assert decoded["data"] == row
+    assert decoded["meta"]["title"] == title
+    assert decoded["meta"]["size"] == size
+    assert bytes.fromhex(decoded["meta"]["bytes"]) == content
+    assert type(created).fromisoformat(decoded["meta"]["created"]) == created
+
+
+small = st.integers(min_value=1, max_value=30)
+
+
+@bounded
+@given(small, small, st.one_of(st.none(), st.integers(0, 100)), st.one_of(st.none(), small), small)
+def test_named_page_combinations(number, size, offset, limit, parent_limit):
+    from safrs.jsonapi_context import JsonApiContext
+    from safrs.request import SAFRSRequest
+
+    query = {"page[limit]": str(parent_limit), "page[offset]": "5",
+             "page[notes][number]": str(number), "page[notes][size]": str(size)}
+    if offset is not None:
+        query["page[notes][offset]"] = str(offset)
+    if limit is not None:
+        query["page[notes][limit]"] = str(limit)
+    expected = ((number - 1) * size if offset is None else offset, limit or size)
+    context = JsonApiContext(query)
+    assert context.get_relationship_page("notes") == expected
+    assert context.get_relationship_page("other") == (0, parent_limit)
+    request = SAFRSRequest.from_values(query_string=query)
+    assert (request.get_page_offset("notes"), request.get_page_limit("notes")) == expected
+
+
+@bounded
+@given(small, small, st.integers(1, 150))
+def test_numbered_pages_partition_a_collection(size, start, count):
+    from safrs.jsonapi_context import JsonApiContext
+
+    rows = list(range(count))
+    result = []
+    for number in range(start, count // size + 2):
+        query = {"page[number]": str(number), "page[size]": str(size)}
+        ctx = JsonApiContext(query)
+        offset = ctx.get_page_offset()
+        result.extend(rows[offset:offset + ctx.get_page_limit()])
+    assert result == rows[(start - 1) * size:]
+
+
+@bounded
+@given(st.lists(st.sampled_from(["write", "manual", "disable", "begin", "end"]), min_size=1, max_size=35))
+def test_transaction_state_transitions(actions):
+    from safrs import tx
+    from sqlalchemy.orm import Session
+
+    class Manual:
+        db_commit = False
+
+    # A session-backed outer request with nested context-local requests.
+    with Session() as session, tx._bind_session(session):
+        session.info["_safrs_uow_active"] = True
+        stack = []
+        wrote, enabled = False, True
+        try:
+            for action in actions:
+                if action == "begin":
+                    stack.append((tx.begin_request(), wrote, enabled))
+                    wrote, enabled = False, True
+                elif action == "end" and stack:
+                    token, wrote, enabled = stack.pop()
+                    tx.end_request(token)
+                elif action == "disable":
+                    tx.disable_autocommit()
+                    enabled = False
+                elif action in ("write", "manual"):
+                    tx.note_write(Manual if action == "manual" else object)
+                    wrote = True
+                    enabled = enabled and action != "manual"
+                assert tx.in_request()
+                assert tx.has_writes() == wrote
+                assert tx.should_autocommit() == (wrote and enabled)
+        finally:
+            while stack:
+                tx.end_request(stack.pop()[0])
+
+
+@bounded
+@given(st.sampled_from(["number", "size"]), st.text(alphabet="abc.-", max_size=8), small)
+def test_malformed_numbered_page_has_controlled_outcome(field, value, valid):
+    """Legacy Flask parsing should fall back or raise a JSON:API validation error."""
+    from safrs.errors import ValidationError
+    from safrs.request import SAFRSRequest
+
+    query = {"page[number]": str(valid), "page[size]": str(valid), f"page[{field}]": value}
+    req = SAFRSRequest.from_values(query_string=query)
+    try:
+        assert isinstance(req.page_offset, int)
+        assert isinstance(req.page_limit, int)
+    except ValidationError:
+        pass
