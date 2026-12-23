@@ -410,10 +410,9 @@ def _populate_undocumented_method_fields(method: Any, cls: Any, method_name: Any
     if not f_args or http_method == "options":
         return
     safrs.log.warning(f'No documentation for method "{method_name}"')
-    f_defaults: list[Any] = list(inspect.getfullargspec(method).defaults or [])
-    if f_args and f_args[0] in ("cls", "self"):
-        f_args = f_args[1:]
-    args = dict(zip(f_args, f_defaults))
+    # Python aligns positional defaults with the final positional parameters.
+    defaults = inspect.getfullargspec(method).defaults or ()
+    args = dict(zip(f_args[len(f_args) - len(defaults):], defaults))
     if getattr(method, "valid_jsonapi", True):
         fields["meta"] = jsonapi_rpc_meta_schema(args)
 

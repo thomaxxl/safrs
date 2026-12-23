@@ -226,14 +226,6 @@ def test_documentation_samples_never_call_dynamic_defaults():
     assert _static_column_sample(Column(DateTime)) == "0001-01-01 00:00:00"
 
 
-class MisplacedRpcDefault(AssertionError):
-    """Only the observed Swagger fallback defect is expected."""
-
-
-@pytest.mark.xfail(
-    strict=True, raises=MisplacedRpcDefault,
-    reason="Undocumented Flask RPC schema assigns trailing defaults to leading parameters",
-)
 def test_undocumented_rpc_default_belongs_to_trailing_argument():
     from safrs.swagger_doc import _populate_undocumented_method_fields
 
@@ -246,9 +238,28 @@ def test_undocumented_rpc_default_belongs_to_trailing_argument():
         Reports.export, Reports, "export", "post", ["self", "title", "limit"], fields,
     )
     args = fields["meta"]["properties"]["args"]["properties"]
-    if args == {"title": {"example": 10, "type": "integer"}}:
-        raise MisplacedRpcDefault(args)
     assert "limit" in args, args
     assert "example" not in args.get("title", {})
     assert args["limit"]["example"] == 10
     assert args["limit"]["type"] == "integer"
+
+
+def test_undocumented_rpc_swagger_preserves_default_order():
+    from safrs.swagger_doc import get_swagger_doc_arguments
+
+    class Reports:
+        @classmethod
+        def export(cls, title, limit=10, archived=False):
+            pass
+
+        @staticmethod
+        def preview(title):
+            pass
+
+    _, fields, _, _ = get_swagger_doc_arguments(Reports, "export", "post")
+    assert fields["meta"]["properties"]["args"]["properties"] == {
+        "limit": {"example": 10, "type": "integer"},
+        "archived": {"example": False, "type": "boolean"},
+    }
+    _, fields, _, _ = get_swagger_doc_arguments(Reports, "preview", "post")
+    assert "properties" not in fields["meta"]["properties"]["args"]
