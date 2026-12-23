@@ -1,0 +1,28 @@
+{
+  "name": "safrs-admin-starter",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.0",
+    "@mui/material": "^7.3.0",
+    "@mui/icons-material": "^7.3.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-admin": "^5.14.6",
+    "safrs-jsonapi-client": "file:../tmp/safrs-jsonapi-client"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.58.2",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0"
+  }
+}
