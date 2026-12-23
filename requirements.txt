@@ -22,5 +22,5 @@ tomli>=2.4.0
 typing-extensions>=4.15.0
 Werkzeug>=3.1.6
 zipp>=3.23.0
-fastapi[standard]
-flask-cors==6.0.2
+fastapi[standard]>=0.135.1,<0.137
+flask-cors==6.0.5
