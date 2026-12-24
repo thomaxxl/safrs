@@ -25,6 +25,7 @@ When extending the app, use the [SAFRS API design skill](../skills/safrs-api-des
 | Read and write related data | [Relationships](docs/relationships.md) |
 | Filter, sort, page and update | [Queries](docs/queries.md) |
 | Add computed attributes and RPCs | [Extensions](docs/extensions.md) |
+| Display API errors and preserve form values | [Errors](docs/errors.md) |
 | Diagnose startup and integration problems | [Troubleshooting](docs/troubleshooting.md) |
 
 The [starter](starter/) is self-contained after setup. Its [API tests](starter/tests/test_api.py) and [browser tests](starter/frontend/tests/smoke.spec.ts) run with disposable databases.

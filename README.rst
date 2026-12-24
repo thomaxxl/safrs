@@ -15,31 +15,26 @@ The result is an easy-to-use `swagger/OpenAPI <https://swagger.io/>`_ and `JSON:
 Installation
 ------------
 
-SAFRS can be installed as a `pip package <https://pypi.python.org/pypi/safrs/>`_ or by downloading the latest version from github, for example:
+The default `SAFRS package <https://pypi.org/project/safrs/>`_ includes Flask.
 
 .. code-block:: bash
 
-   pip install safrs
+   python -m pip install safrs
 
-Flask and FastAPI runtime dependencies are included by default. To explicitly request FastAPI extras:
-
-.. code-block:: bash
-
-   pip install "safrs[fastapi]"
-
-Flask adapter only:
+For the experimental FastAPI adapter, add the FastAPI extra. This keeps Flask available.
 
 .. code-block:: bash
 
-   pip install "safrs[flask]"
+   python -m pip install "safrs[fastapi]"
 
-From source:
+The ``flask`` extra remains available for compatibility. From a source checkout, use
+``python -m pip install ".[fastapi]"`` for both adapters or the following commands for Flask.
 
 .. code-block:: bash
 
    git clone https://github.com/thomaxxl/safrs
    cd safrs
-   pip install .
+   python -m pip install .
 
 
 The examples can then be started with

@@ -1,11 +1,8 @@
 # SAFRS 3.3.0 release notes
 
-These notes compare the published PyPI **3.2.0** package with candidate
-`fee1cdb61e1aa5bb21a6dd1148b30e2b7501b461`.
-
-The comparison covers 90 commits and 122 changed files outside the release notes and inventory. See the
-[complete file and commit inventory](docs/changes-3.2.0-to-3.3.0.md).
-Flask and experimental FastAPI support already existed in 3.2.0.
+These notes describe changes since the published PyPI **3.2.0** package.
+The [file and commit inventory](docs/changes-3.2.0-to-3.3.0.md) covers the earlier
+candidate `fee1cdb`. The optional FastAPI installation described below came later.
 
 > **Before upgrading** — SAFRS 3.3.0 reads supported 3.2.0 `JSONType` rows
 > in place. Upgrade all readers before allowing 3.3.0 writes because 3.2.0
@@ -14,6 +11,7 @@ Flask and experimental FastAPI support already existed in 3.2.0.
 
 ## Highlights
 
+- Flask is included by default. FastAPI applications should declare `safrs[fastapi]`.
 - Explicit cross-resource authorization, query scoping and optional SQL-backed
   row/field grants on both adapters.
 - Request-bound FastAPI SQLAlchemy sessions and commit-before-success handling.
@@ -25,6 +23,29 @@ Flask and experimental FastAPI support already existed in 3.2.0.
 - Bounded request complexity, stricter filters and safer diagnostics.
 - Relationship loading, scoped counts, nested include pagination and page-link fixes.
 - Expanded regression, performance, JSON:API audit and isolated fuzz tooling.
+
+## Choose an installation
+
+| Application | PyPI | Editable checkout |
+| --- | --- | --- |
+| Flask | `python -m pip install safrs` | `python -m pip install -e .` |
+| FastAPI or both adapters | `python -m pip install "safrs[fastapi]"` | `python -m pip install -e ".[fastapi]"` |
+
+**Upgrading a FastAPI application** — replace `safrs` with `safrs[fastapi]` in your
+dependency declarations, keeping the desired version constraint after the extra.
+Regenerate lockfiles and rebuild deployment images. Existing environments can retain
+FastAPI from a previous install and hide a missing dependency declaration.
+Importing `safrs.fastapi` without FastAPI now reports the install command.
+
+The `flask` extra remains available for compatibility. The `fastapi`, `all`, `dev`
+and `test` extras include both adapters. The repository's `requirements.txt` no
+longer installs FastAPI. Use `python -m pip install ".[fastapi]"` for FastAPI examples.
+
+**Older Flask type hints** — SAFRS still requires `Flask-SQLAlchemy>=3.1.1`.
+Flask-SQLAlchemy [renamed BaseQuery to Query in 3.0](https://flask-sqlalchemy.palletsprojects.com/en/stable/api/#flask_sqlalchemy.query.Query).
+If a module imports `BaseQuery` solely for an ordinary query annotation, use
+`from sqlalchemy.orm import Query as BaseQuery`. For Flask-specific query methods,
+import `Query` from `flask_sqlalchemy.query` on Flask-SQLAlchemy 3.x.
 
 ## SQLAlchemy and FastAPI compatibility
 
@@ -38,11 +59,19 @@ Flask and experimental FastAPI support already existed in 3.2.0.
   their scopes. Policy generators share the request's cancellation scope on
   0.168.4, so cleanup can reject a write before commit and trigger rollback.
   Route tests also check dependencies on nested routers.
-- The package requires `SQLAlchemy>=2.0.48` and `fastapi[standard]>=0.135.1`.
+- The base package requires `SQLAlchemy>=2.0.48`. The FastAPI extra adds `fastapi[standard]>=0.135.1`.
   Neither dependency has an upper bound. The CI matrix covers the four
   combinations below.
 
-### Local verification on Python 3.12
+### Installation checks on Python 3.12
+
+Two fresh environments installed the same 3.3.0 wheel. Both passed `pip check`.
+The default install served the Flask collection and Swagger schema without FastAPI
+and returned the install hint for a FastAPI import. The extra served both adapters,
+including the FastAPI collection and OpenAPI schema. CI repeats these checks with
+[the installed-wheel smoke test](tests/check_install.py).
+
+### Earlier compatibility matrix on Python 3.12
 
 | FastAPI | SQLAlchemy 2.0.48 | SQLAlchemy 2.1.10 |
 | --- | ---: | ---: |
@@ -275,8 +304,7 @@ usage, row scopes, POST-upsert permissions, returned-write read permissions,
 computed setters, date formats, large pages/documents, JSONType storage and
 clients that change relationships through resource PATCH. Regenerate clients
 where schema or RPC response changes affect them. The wheel retains the Python
-requirement `>=3.10,<4`. The repository's `requirements.txt` now specifies
-`fastapi[standard]>=0.135.1` and pins Flask-Cors to 6.0.5.
+requirement `>=3.10,<4`. The repository's `requirements.txt` pins Flask-Cors to 6.0.5.
 
 ## Examples, tests and known limits
 

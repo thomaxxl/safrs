@@ -16,7 +16,7 @@ else
 fi
 .venv/bin/python -m pip install -q -r backend/requirements.txt "$source_path"
 client=tmp/safrs-jsonapi-client
-ref=2c478a419dd67b6c7eb6dda21be0622debef6050
+ref=4dc5299ad7c0415eeb278bf2a93dc02e621b8c26
 if [[ ! -d "$client/.git" ]]; then
     git clone --quiet https://github.com/thomaxxl/safrs-jsonapi-client.git "$client"
     git -C "$client" checkout -q --detach "$ref"

@@ -1,328 +1,136 @@
-diff --git a/README.md b/README.md
-index 5fc7f0d..dcfa5d0 100644
---- a/README.md
-+++ b/README.md
-@@ -165,3 +165,7 @@ await dataProvider.execute('Reports', {
- `AbortSignal` wiring as the CRUD methods. For React Query usage, call it through
- `useDataProvider()` and invalidate or refresh the relevant query keys after
- mutations.
+diff --git a/src/index.ts b/src/index.ts
+index aca8da6..a081164 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -9,4 +9,5 @@ export * from './query/buildExecuteUrl';
+
+ export * from './transport/http';
++export * from './transport/errors';
+
+ export * from './normalize/normalizeDocument';
+diff --git a/src/transport/errors.ts b/src/transport/errors.ts
+new file mode 100644
+index 0000000..87017ca
+--- /dev/null
++++ b/src/transport/errors.ts
+@@ -0,0 +1,40 @@
++import type { JsonApiErrorObject } from '../types';
 +
-+### Optional to-one loading
++export interface JsonApiIssue {
++  message: string;
++  pointer?: string;
++}
 +
-+Set `autoIncludeToOne: false` on `createDataProvider`, `createDataProviderSync` or the query builder options to skip implicit to-one includes and their fallback reads. The default is true for compatibility. In a relationship's YAML, `disable_autoload: false` opts it in and `disable_autoload: true` opts it out regardless of the global default. Explicit `meta.include` requests still work. Bulk ID queries retain their explicit-only behavior.
-diff --git a/src/query/buildQuery.ts b/src/query/buildQuery.ts
-index dc1373b..f2d9705 100644
---- a/src/query/buildQuery.ts
-+++ b/src/query/buildQuery.ts
-@@ -113,7 +113,7 @@ function findRelationship(
-   return relationships.find((rel) => rel.name === name);
- }
- 
--function buildIncludes(
-+export function buildIncludes(
-   mode: 'list' | 'one' | 'many' | 'manyReference',
-   relationships: SchemaRelationship[],
-   meta: Record<string, unknown> | undefined,
-@@ -123,7 +123,8 @@ function buildIncludes(
- 
-   if (mode === 'list' || mode === 'one' || mode === 'manyReference') {
-     relationships
--      .filter((rel) => rel.direction === 'toone' && rel.disableAutoload !== true)
-+      .filter((rel) => rel.direction === 'toone' &&
-+        (rel.disableAutoload === undefined ? options?.autoIncludeToOne !== false : !rel.disableAutoload))
-       .forEach((rel) => includeSet.add(rel.name));
-   }
- 
-diff --git a/src/react-admin/createDataProvider.ts b/src/react-admin/createDataProvider.ts
-index 97ff754..45decee 100644
---- a/src/react-admin/createDataProvider.ts
-+++ b/src/react-admin/createDataProvider.ts
-@@ -6,6 +6,7 @@ import {
-   Schema
- } from '../types';
++function publicText(value: unknown): string | undefined {
++  if (typeof value !== 'string') return undefined;
++  const text = value.trim();
++  // Only short, single-line user-facing messages belong in the UI.
++  if (!text || text.length > 500 ||
++      /[\r\n]|traceback|stack trace|\b\w*(?:Error|Exception):|\[SQL:|\b(?:sqlalchemy|psycopg\w*|sqlite3)\.|<\/?[a-z][^>]*>/i.test(text)) {
++    return undefined;
++  }
++  return text;
++}
++
++function fallback(status: number): string {
++  if (status === 0) return 'Cannot reach the server. Check your connection and try again.';
++  if (status === 401) return 'Sign in to continue.';
++  if (status === 403) return 'You do not have permission to do that.';
++  if (status === 409) return 'The request conflicts with existing data.';
++  if (status >= 500) return 'The server could not complete the request. Try again later.';
++  return status >= 400 ? `Request failed (HTTP ${status}).` : 'The request failed.';
++}
++
++/** Keep response order and JSON pointers. Raw diagnostics stay on JsonApiHttpError.body. */
++export function jsonApiIssues(status: number, errors: JsonApiErrorObject[] = []): JsonApiIssue[] {
++  const hidden = (code: number) => code === 0 || code === 401 || code === 403 || code >= 500;
++  if (hidden(status) || !errors.length) return [{ message: fallback(status) }];
++
++  return errors.map(error => {
++    const code = Number(error?.status) || status;
++    if (hidden(code)) return { message: fallback(code) };
++    const source = error?.source as { pointer?: unknown } | undefined;
++    const message = publicText(error?.detail) ?? publicText(error?.title) ?? fallback(code);
++    return typeof source?.pointer === 'string' ? { message, pointer: source.pointer } : { message };
++  });
++}
+diff --git a/src/transport/http.ts b/src/transport/http.ts
+index 029369d..40ae1bc 100644
+--- a/src/transport/http.ts
++++ b/src/transport/http.ts
+@@ -1,2 +1,3 @@
++import { jsonApiIssues } from './errors';
  import {
-+  buildIncludes,
-   buildListQuery,
-   buildManyQuery,
-   buildManyReferenceQuery,
-@@ -30,85 +31,16 @@ function appendQuery(url: string, query: Record<string, string | number | boolea
-   return queryString ? `${url}?${queryString}` : url;
+   CreateHttpClientOptions,
+@@ -30,15 +31,8 @@ function hasJsonApiErrors(payload: unknown): payload is { errors: JsonApiErrorOb
  }
- 
--function normalizeIncludeInput(meta: Record<string, unknown> | undefined): string[] {
--  const include = meta?.include;
--  if (!include) {
--    return [];
--  }
--
--  if (typeof include === 'string') {
--    return include.split(',').map((part) => part.trim()).filter(Boolean);
--  }
--
--  if (Array.isArray(include)) {
--    return include
--      .flatMap((item) => (typeof item === 'string' ? item.split(',') : []))
--      .map((part) => part.trim())
--      .filter(Boolean);
--  }
--
--  return [];
--}
--
--function metaIncludeExplicitlyEmpty(meta: Record<string, unknown> | undefined): boolean {
--  return Array.isArray(meta?.include) && meta?.include.length === 0;
--}
--
--function buildEffectiveIncludes(
--  schema: Schema,
--  resource: string,
--  op: 'list' | 'one' | 'manyReference',
--  meta: Record<string, unknown> | undefined,
--  allowTomanyFromPlusAll: boolean | undefined
--): Set<string> {
--  if (metaIncludeExplicitlyEmpty(meta)) {
--    return new Set<string>();
--  }
--
--  const relationships = schema.resources[resource]?.relationships ?? [];
--  const includes = new Set<string>();
--
--  if (op === 'list' || op === 'one' || op === 'manyReference') {
--    for (const rel of relationships) {
--      if (rel.direction === 'toone' && rel.disableAutoload !== true) {
--        includes.add(rel.name);
--      }
--    }
--  }
--
--  const requested = normalizeIncludeInput(meta);
--  for (const includeName of requested) {
--    if (includeName === '+all') {
--      for (const rel of relationships) {
--        if (rel.direction === 'tomany' && !allowTomanyFromPlusAll) {
--          continue;
--        }
--        includes.add(rel.name);
--      }
--      continue;
--    }
--    includes.add(includeName);
--  }
--
--  return includes;
--}
--
- function shouldHydrateTomany(
-   schema: Schema,
-   resource: string,
-   meta: Record<string, unknown> | undefined,
--  allowTomanyFromPlusAll: boolean | undefined
-+  options: CreateDataProviderOptions
- ): boolean {
--  const includes = Array.from(
--    buildEffectiveIncludes(
--      schema,
--      resource,
--      'list',
--      meta,
--      allowTomanyFromPlusAll
--    )
+
+-function pickErrorMessage(
+-  status: number,
+-  statusText: string,
+-  errors: JsonApiErrorObject[]
+-): string {
+-  const first = errors[0];
+-  return (
+-    first?.title
+-    ?? first?.detail
+-    ?? `HTTP ${status}${statusText ? ` ${statusText}` : ''}`
 -  );
-   const relationships = schema.resources[resource]?.relationships ?? [];
-+  const includes = buildIncludes('list', relationships, meta, {
-+    include: options.include, autoIncludeToOne: options.autoIncludeToOne
-+  });
-   const tomanyNames = new Set(
-     relationships
-       .filter((rel) => rel.direction === 'tomany')
-@@ -262,7 +194,7 @@ function createAdapter(
-       schema,
-       resource,
-       params?.meta,
--      options.include?.allowTomanyFromPlusAll
-+      options
-     );
- 
-     const normalized = normalizeDocument(doc, {
-@@ -392,13 +324,10 @@ function createAdapter(
-       return records;
++function responseError(status: number, body: unknown): JsonApiHttpError {
++  const errors = hasJsonApiErrors(body) ? body.errors : [];
++  const messages = jsonApiIssues(status, errors).map(issue => issue.message);
++  return new JsonApiHttpError([...new Set(messages)].join(' '), status, body, errors);
+ }
+
+@@ -84,11 +78,17 @@ export function createHttpClient(options: CreateHttpClientOptions) {
      }
- 
--    const includeSet = buildEffectiveIncludes(
--      schema,
--      resource,
--      op,
--      meta,
--      options.include?.allowTomanyFromPlusAll
--    );
-+    if (Array.isArray(meta?.include) && meta.include.length === 0) return records;
-+    const includeSet = new Set(buildIncludes(op, schema.resources[resource].relationships, meta, {
-+      include: options.include, autoIncludeToOne: options.autoIncludeToOne
-+    }));
- 
-     if (includeSet.size === 0) {
-       return records;
-@@ -451,6 +380,7 @@ function createAdapter(
-         {
-           delimiter,
-           include: options.include,
-+          autoIncludeToOne: options.autoIncludeToOne,
-           logger
-         }
-       );
-@@ -531,7 +461,7 @@ function createAdapter(
-           schema,
-           resource,
-           params.meta,
--          options.include?.allowTomanyFromPlusAll
-+          options
-         ),
-         logger
-       )
-@@ -610,6 +540,7 @@ function createAdapter(
-         delimiter,
-         defaultPerPage: options.defaultPerPage,
-         include: options.include,
-+        autoIncludeToOne: options.autoIncludeToOne,
-         logger
-       });
- 
-@@ -628,6 +559,7 @@ function createAdapter(
-       const query = buildOneQuery(resource, params, schema, {
-         delimiter,
-         include: options.include,
-+        autoIncludeToOne: options.autoIncludeToOne,
-         logger
-       });
- 
-@@ -641,7 +573,7 @@ function createAdapter(
-         schema,
-         resource,
-         params.meta,
--        options.include?.allowTomanyFromPlusAll
-+        options
-       );
- 
-       const normalized = normalizeDocument(json, {
-@@ -678,6 +610,7 @@ function createAdapter(
-       const query = buildManyQuery(resource, params, schema, {
-         delimiter,
-         include: options.include,
-+        autoIncludeToOne: options.autoIncludeToOne,
-         logger
-       });
-       const url = appendQuery(`${apiRoot}${resource}`, query);
-@@ -689,7 +622,7 @@ function createAdapter(
-         schema,
-         resource,
-         params.meta,
--        options.include?.allowTomanyFromPlusAll
-+        options
-       );
- 
-       const normalized = normalizeDocument(json, {
-@@ -716,6 +649,7 @@ function createAdapter(
-         delimiter,
-         defaultPerPage: options.defaultPerPage,
-         include: options.include,
-+        autoIncludeToOne: options.autoIncludeToOne,
-         logger
-       });
-       const url = appendQuery(`${apiRoot}${resource}`, query);
-@@ -727,7 +661,7 @@ function createAdapter(
-         schema,
-         resource,
-         params.meta,
--        options.include?.allowTomanyFromPlusAll
-+        options
-       );
- 
-       const normalized = normalizeDocument(json, {
-@@ -777,7 +711,7 @@ function createAdapter(
-             schema,
-             resource,
-             params.meta,
--            options.include?.allowTomanyFromPlusAll
-+            options
-           ),
-           logger
-         )
-diff --git a/src/types.ts b/src/types.ts
-index 61ea71e..98022a1 100644
---- a/src/types.ts
-+++ b/src/types.ts
-@@ -111,6 +111,8 @@ export interface IncludeBuildOptions {
- }
- 
- export interface BuildQueryOptions {
-+  /** Include to-one relationships by default unless overridden by disable_autoload. Defaults to true. */
-+  autoIncludeToOne?: boolean;
-   delimiter?: string;
-   defaultPerPage?: number;
-   include?: IncludeBuildOptions;
-@@ -266,6 +268,8 @@ export interface DataProvider {
- }
- 
- export interface CreateDataProviderOptions {
-+  /** Include to-one relationships by default unless overridden by disable_autoload. Defaults to true. */
-+  autoIncludeToOne?: boolean;
-   apiRoot?: string;
-   adminYamlUrl?: string;
-   schema?: Schema;
-diff --git a/test/unit/buildListQuery.includes.test.ts b/test/unit/buildListQuery.includes.test.ts
-index 6489a50..7972f52 100644
---- a/test/unit/buildListQuery.includes.test.ts
-+++ b/test/unit/buildListQuery.includes.test.ts
-@@ -1,5 +1,5 @@
- import { normalizeAdminYaml } from '../../src/schema/normalizeAdminYaml';
--import { buildListQuery } from '../../src/query/buildQuery';
-+import { buildListQuery, buildOneQuery, buildManyReferenceQuery } from '../../src/query/buildQuery';
- 
- describe('buildListQuery include defaults', () => {
-   it('excludes to-one relationships marked disable_autoload from defaults', () => {
-@@ -38,5 +38,13 @@ describe('buildListQuery include defaults', () => {
-     expect(include).toContain('Customer');
-     expect(include).not.toContain('Employee');
-     expect(include).not.toContain('OrderDetailList');
-+    const off = { autoIncludeToOne: false };
-+    expect(buildListQuery('Order', {}, schema, off).include).toBeUndefined();
-+    expect(buildOneQuery('Order', { id: '1' }, schema, off).include).toBeUndefined();
-+    expect(buildManyReferenceQuery('Order', { target: 'CustomerId', id: '1' }, schema, off).include).toBeUndefined();
-+    const meta = { include: ['Employee', 'OrderDetailList'] };
-+    expect(buildListQuery('Order', { meta }, schema, off).include).toBe('Employee,OrderDetailList');
-+    schema.resources.Order.relationships[0].disableAutoload = false;
-+    expect(buildListQuery('Order', {}, schema, off).include).toBe('Customer');
-   });
- });
-diff --git a/test/unit/createDataProvider.autoload.test.ts b/test/unit/createDataProvider.autoload.test.ts
-index 71786d7..0ae99a0 100644
---- a/test/unit/createDataProvider.autoload.test.ts
-+++ b/test/unit/createDataProvider.autoload.test.ts
-@@ -17,6 +17,27 @@ describe('createDataProvider to-one autoload', () => {
-     parse(readFileSync('test/fixtures/admin.yaml', 'utf8'))
-   );
- 
-+  it('suppresses implicit query and fallback requests but still honors explicit includes', async () => {
-+    const urls: URL[] = [];
-+    const dp = createDataProviderSync({
-+      schema, apiRoot: 'http://api.example.test/api/', autoIncludeToOne: false,
-+      fetch: async input => {
-+        const url = new URL(String(input));
-+        urls.push(url);
-+        return createJsonResponse({ data: url.pathname.endsWith('/Order')
-+          ? [{ id: '1', type: 'Order', attributes: { CustomerId: 'C' } }]
-+          : [{ id: 'C', type: 'Customer', attributes: { CompanyName: 'Example' } }] });
-+      }
-+    });
-+    await dp.getList('Order', {});
-+    expect(urls).toHaveLength(1);
-+    expect(urls[0].searchParams.has('include')).toBe(false);
-+    const result = await dp.getList('Order', { meta: { include: ['Customer'] } });
-+    expect(urls[1].searchParams.get('include')).toBe('Customer');
-+    expect(urls[2].pathname).toBe('/api/Customer');
-+    expect(result.data[0].Customer).toMatchObject({ id: 'C' });
-+  });
-+
-   it('autoloads to-one relationship from FK when list response lacks relationship linkage', async () => {
-     const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
-       const url = String(input);
+
+-    const response = await options.fetch(url, {
+-      ...fetchInit,
+-      headers: {
+-        ...baseHeaders,
+-        ...(fetchInit.headers ?? {})
+-      }
+-    });
++    let response: Response;
++    try {
++      response = await options.fetch(url, {
++        ...fetchInit,
++        headers: {
++          ...baseHeaders,
++          ...(fetchInit.headers ?? {})
++        }
++      });
++    } catch (error) {
++      if (fetchInit.signal?.aborted || (error as Error)?.name === 'AbortError') throw error;
++      throw responseError(0, null);
++    }
+
+     if (!response.ok) {
+@@ -96,17 +96,5 @@ export function createHttpClient(options: CreateHttpClientOptions) {
+       const payload = parseJsonPayload(text, url, logger);
+
+-      if (hasJsonApiErrors(payload)) {
+-        const msg = pickErrorMessage(response.status, response.statusText, payload.errors);
+-        throw new JsonApiHttpError(msg, response.status, payload, payload.errors);
+-      }
+-
+-      const fallback =
+-        typeof payload === 'object' && payload && 'message' in (payload as Record<string, unknown>)
+-          ? String((payload as Record<string, unknown>).message)
+-          : typeof payload === 'string' && payload.trim().length > 0
+-            ? payload
+-            : `HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ''}`;
+-
+-      throw new JsonApiHttpError(fallback, response.status, payload);
++      throw responseError(response.status, payload);
+     }
+
+@@ -120,6 +108,5 @@ export function createHttpClient(options: CreateHttpClientOptions) {
+       data = parseJsonPayload(text, url, logger);
+       if (hasJsonApiErrors(data)) {
+-        const msg = pickErrorMessage(response.status, response.statusText, data.errors);
+-        throw new JsonApiHttpError(msg, response.status, data, data.errors);
++        throw responseError(response.status, data);
+       }
+     }

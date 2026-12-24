@@ -86,7 +86,7 @@ Examples are grouped by purpose so it is clear where to start.
 
 ## Optional Dependencies
 
-- FastAPI demos: `pip install fastapi uvicorn`
+- For the FastAPI demos, run `python -m pip install -e ".[fastapi]"` from the repository root.
 - Auth demos: `pip install flask-httpauth flask-jwt-extended`
 - GeoAlchemy demo: `pip install geoalchemy2` (plus PostGIS database)
 - LogicBank mini demo: `pip install logicbank`

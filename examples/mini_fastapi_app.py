@@ -3,7 +3,7 @@
 
 """
 Run:
-  pip install -e . "fastapi[standard]"
+  python -m pip install -e ".[fastapi]"
   python examples/mini_fastapi_app.py
 
 Then open:

@@ -23,6 +23,30 @@ jobs:
           flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics --max-line-length=160
           flake8 . --count --exit-zero --max-complexity=10 --max-line-length=160 --statistics
 
+  installation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Build a wheel and check both installs in clean environments
+        run: |
+          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/dist" .
+          wheel=("$RUNNER_TEMP"/dist/safrs-*.whl)
+          for mode in flask fastapi; do
+            python -m venv "$RUNNER_TEMP/$mode"
+            py="$RUNNER_TEMP/$mode/bin/python"
+            package="${wheel[0]}"
+            if [ "$mode" = fastapi ]; then
+              package="$package[fastapi]"
+            fi
+            "$py" -m pip install "$package"
+            "$py" -m pip check
+            "$py" -I tests/check_install.py "$mode"
+          done
+
   test:
     runs-on: ubuntu-latest
     strategy:
@@ -41,7 +65,7 @@ jobs:
           cache: pip
       - name: Install SAFRS and test dependencies
         run: |
-          python -m pip install -r requirements.txt . "fastapi[standard]==${{ matrix.fastapi }}" "SQLAlchemy==${{ matrix.sqlalchemy }}" pytest httpx hypothesis jsonschema logicbank
+          python -m pip install -r requirements.txt ".[fastapi]" "fastapi==${{ matrix.fastapi }}" "SQLAlchemy==${{ matrix.sqlalchemy }}" pytest httpx hypothesis jsonschema logicbank
           python -m pip check
       - name: Check installed wheel outside the checkout
         working-directory: ${{ runner.temp }}

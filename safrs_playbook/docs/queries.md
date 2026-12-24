@@ -25,4 +25,4 @@ curl -fsS -X PATCH "$base/Customer/2" -H 'Content-Type: application/vnd.api+json
 curl -fsS "$base/Customer/2"
 ```
 
-DELETE uses the item URL. For a failed request inspect the HTTP status and JSON:API `errors` array. The client favors the first title for its notification. The detail may give a more specific cause. The tests cover a rejected commit returning 409 with no persisted row.
+DELETE uses the item URL. For a failed request inspect the HTTP status and JSON:API `errors` array. The client prefers each public detail over its title. See [field errors and notifications](errors.md). The tests cover a rejected commit returning 409 with no persisted row.

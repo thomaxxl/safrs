@@ -20,6 +20,8 @@ Start with the records people need to navigate, the operations they need to perf
 
 Neither adapter requires or serves `/jsonapi.json` by default. Some applications add their own discovery document.
 
+For [installation](https://github.com/thomaxxl/safrs/wiki/Installation), use `python -m pip install safrs` for Flask or `python -m pip install "safrs[fastapi]"` for both adapters. Declare the extra in FastAPI projects so fresh installs work.
+
 ## Choose the API shape
 
 | Consumer needs | Prefer |
