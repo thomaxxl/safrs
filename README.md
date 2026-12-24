@@ -9,7 +9,7 @@
 
 Expose SQLAlchemy models as JSON:API resources and generate API documentation with minimal boilerplate.
 
-SAFRS is built around SQLAlchemy models and JSON:API-style resource handling, it includes FastAPI and Flask adapters.
+SAFRS includes the Flask adapter by default. The experimental FastAPI adapter is available through the `fastapi` extra.
 
 Check out the **[Live Demo](https://safrs.pythonanywhere.com/docs)**!
 
@@ -39,22 +39,23 @@ Try `$safrs-api-design Review how my app updates project members without losing 
 
 ## Install
 
-SAFRS currently requires Python `>=3.10`.
+Use Python 3.10 or later. Choose the install command for your application.
 
-Install from PyPI:
+| Application | Install from PyPI | Editable install from a checkout |
+| --- | --- | --- |
+| Flask | `python -m pip install safrs` | `python -m pip install -e .` |
+| FastAPI or both adapters | `python -m pip install "safrs[fastapi]"` | `python -m pip install -e ".[fastapi]"` |
 
-```bash
-pip install safrs
-```
+The extra adds `fastapi[standard]` to the Flask installation. Use `safrs[fastapi]` in your requirements or lockfile inputs if your application imports `safrs.fastapi`. The quotes protect brackets in shells such as zsh. Existing `safrs[flask]` installs still work. The `all`, `dev` and `test` extras include both adapters.
 
-Editable install from a clone:
+To run the Flask examples from a clone, create a virtual environment and install the checkout.
 
 ```bash
 git clone https://github.com/thomaxxl/safrs
 cd safrs
 python -m venv venv
 source venv/bin/activate
-pip install -e .
+python -m pip install -e .
 ```
 
 For the broader example set, including auth and admin examples:
@@ -78,9 +79,10 @@ Run the smallest Flask example:
 python examples/mini_app.py
 ```
 
-Run the smallest FastAPI example:
+To run the FastAPI example, add the extra in the same environment.
 
 ```bash
+python -m pip install -e ".[fastapi]"
 python examples/mini_fastapi_app.py
 ```
 

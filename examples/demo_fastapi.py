@@ -4,7 +4,7 @@
 FastAPI Example
 
 Run:
-  pip install safrs
+  python -m pip install "safrs[fastapi]"
   python examples/demo_fastapi.py [HOST] [PORT]
 
 Then open:
