@@ -5,16 +5,14 @@ python_bin="${PYTHON_BIN:-python3.12}"
 "$python_bin" -m venv .venv
 mkdir -p tmp
 if [[ -n ${SAFRS_SOURCE:-} ]]; then
-    source_path="$SAFRS_SOURCE"
+    safrs="${SAFRS_SOURCE}[fastapi]"
+elif [[ . -ef ../../safrs_playbook/starter && -f ../../safrs/__init__.py ]]; then
+    safrs='../../[fastapi]'
 else
-    ref=495974a5fe9b3fcd23f24c7f11883537ce9f7e2c
-    source_path=$(mktemp -d "$PWD/tmp/safrs.XXXXXXXX")
-    trap 'rm -rf "$source_path"' EXIT
-    git clone --quiet --no-checkout https://github.com/thomaxxl/safrs.git "$source_path"
-    git -C "$source_path" checkout -q --detach "$ref"
-    git -C "$source_path" apply "$PWD/backend/safrs-fastapi.patch"
+    safrs='safrs[fastapi]==3.3.0'
 fi
-.venv/bin/python -m pip install -q -r backend/requirements.txt "$source_path"
+.venv/bin/python -m pip install -q -r backend/requirements.txt "$safrs"
+.venv/bin/python -m pip check
 client=tmp/safrs-jsonapi-client
 ref=4dc5299ad7c0415eeb278bf2a93dc02e621b8c26
 if [[ ! -d "$client/.git" ]]; then

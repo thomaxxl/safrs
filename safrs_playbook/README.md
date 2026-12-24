@@ -3,12 +3,13 @@
 A copyable FastAPI, SQLAlchemy and SQLite app with a React-admin client. The backend generates the admin schema from the exposed models and OpenAPI paths. Adding a simple resource requires no new React component.
 
 ```bash
-# From this directory
-cp -R starter ../my_app
-cd ../my_app
+# From the safrs_playbook directory in the SAFRS checkout
+cd starter
 ./setup.sh
 ./run.sh
 ```
+
+Setup installs this checkout with the FastAPI extra. To build a separate app, follow the [instructions for a standalone copy](docs/quickstart.md#standalone-copy).
 
 Open [the admin](http://127.0.0.1:5173/) and choose **Orders → Office supplies**. The customer is Ada Reed. Two pens and one notebook total 1,100 cents. **Submit order** invokes a SAFRS instance method. Refresh to see the persisted status.
 

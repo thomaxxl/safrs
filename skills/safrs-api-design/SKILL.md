@@ -9,7 +9,7 @@ Start with the records people need to navigate, the operations they need to perf
 
 ## Establish the application contract
 
-1. Check the installed SAFRS version, adapter, application factory, API prefix, SQLAlchemy mappings, exposure calls and authorization setup. The examples below target SAFRS 3.3 defaults. Respect overrides and the version the app actually runs.
+1. Check the installed SAFRS version, adapter, JSON:API mode, application factory, API prefix, SQLAlchemy mappings, exposure calls and authorization setup. The examples below target SAFRS 3.3 defaults. Respect overrides and the version the app actually runs.
 2. Match each public model to its collection path, JSON:API `type`, ID format, allowed methods and visible fields. For example, `User` mapped to `Users` normally has type `User` and collection `/api/Users/`. Treat the ID as an opaque string. Use `(type, id)` for identity.
 3. Compare the route map and generated schema with a representative request when available. Check custom paths and documentation access before concluding a route is missing. For a design-only task, state assumptions and give requests to verify later.
 
@@ -21,6 +21,8 @@ Start with the records people need to navigate, the operations they need to perf
 Neither adapter requires or serves `/jsonapi.json` by default. Some applications add their own discovery document.
 
 For [installation](https://github.com/thomaxxl/safrs/wiki/Installation), use `python -m pip install safrs` for Flask or `python -m pip install "safrs[fastapi]"` for both adapters. Declare the extra in FastAPI projects so fresh installs work.
+
+Check `api.jsonapi_mode`. Both adapters default to `legacy`. Passing `jsonapi_mode="strict"` at construction enables selected JSON:API 1.2 draft rules. Check Flask configuration and the `SAFRS_JSONAPI_MODE` environment variable when no argument is supplied. Verify sparse fields, relationship links and writes before changing modes.
 
 ## Choose the API shape
 

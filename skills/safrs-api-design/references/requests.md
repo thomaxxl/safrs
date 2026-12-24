@@ -31,19 +31,21 @@ If a membership has its own role, dates or status that clients must manage, cons
 A list of users with a preview of up to two book titles per user can use one request.
 
 ```http
-GET /api/Users/?sort=id&page[limit]=10&include=books&page[books][limit]=2&fields[User]=name&fields[Book]=title
+GET /api/Users/?sort=id&page[limit]=10&include=books&page[books][limit]=2&fields[User]=name,books&fields[Book]=title
 ```
 
 - Match each user's `relationships.books.data` identifiers by `(type, id)` to resources in `included` or primary `data`. A shared resource can appear once. Array positions carry no such guarantee.
 - Use the exact property names for nested paths, e.g. `include=books.owner`. Check each edge for exposure and read access. An empty linkage without a requested include is inconclusive.
 - The relationship limit applies per parent. Use `page[books][offset]` for its own offset. Check the relationship's ordering before promising the “latest two”. Sorting users changes the parent order.
-- Sparse fieldsets use the resource type. They reduce attributes and may leave relationship entries present. Use field permissions for sensitive data.
+- Sparse fieldsets use the resource type. In strict mode, include `books` in `fields[User]` for the linkage even when `include=books` loads book details. An empty fieldset omits all attributes and relationships of that type. Use field permissions for sensitive data.
 
 A sortable tab needs its own request and navigation.
 
 ```http
 GET /api/Users/1/books?sort=title,id&page[offset]=0&page[limit]=20
 ```
+
+In strict mode, follow `relationships.books.links.related` for full records and `relationships.books.links.self` for identifiers at `/api/Users/1/relationships/books`. In legacy mode the self link serves full records.
 
 Use a unique tie breaker and one paging convention. `page[number]=1&page[size]=20` also requests the first page. Follow `links.next` until absent, resolving relative URLs against the API origin. Test filters and sorting on the actual relationship and adapter.
 

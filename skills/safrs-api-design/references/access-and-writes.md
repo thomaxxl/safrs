@@ -25,7 +25,12 @@ PATCH /api/Books/1/
 {"data":{"type":"Book","id":"1","attributes":{"title":"Dune Messiah"}}}
 ```
 
-Limit resource PATCH to changed, writable attributes with matching type and ID. Omit `relationships`. SAFRS checks supplied linkage first. A missing target returns `404` and changed membership returns `403`. Verify that neither failure persisted an attribute change.
+For attribute-only PATCH, send changed, writable attributes with matching type and ID. Omit `relationships`. Never replay an entire GET response.
+
+- In legacy mode, resource PATCH checks supplied linkage first. A missing target returns `404` and changed membership returns `403`. Use the relationship URL below for membership changes.
+- In strict mode, resource PATCH can replace the supplied relationships and update attributes atomically. Include only intended replacements. A to-many replacement needs every desired member, including those outside the visible page.
+
+Test a missing target and a denied link or unlink. Verify that neither failure persisted an attribute change.
 
 ```http
 PATCH /api/Books/1/owner
