@@ -13,7 +13,6 @@ COPY . .
 
 # Install dependencies + SAFRS itself (editable install so local code changes work with a bind mount)
 RUN python -m pip install --no-cache-dir -U pip \
-    && python -m pip install --no-cache-dir -r requirements.txt \
     && python -m pip install --no-cache-dir gunicorn \
     && python -m pip install --no-cache-dir -e .
 

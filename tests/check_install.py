@@ -1,12 +1,13 @@
 """Smoke-test an installed SAFRS wheel in a fresh venv with python -I."""
 
 import argparse
+from importlib.metadata import metadata, version
 from importlib.util import find_spec
 
 from flask import Flask
 from flask_sqlalchemy import SQLAlchemy
 
-from safrs import SAFRSBase, SafrsApi
+from safrs import SAFRSBase, SafrsApi, __version__
 
 
 def check_flask() -> None:
@@ -68,6 +69,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("flask", "fastapi"))
     mode = parser.parse_args().mode
+    assert version("safrs") == __version__
+    assert metadata("safrs")["License-Expression"] == "GPL-3.0-only"
     check_flask()
     if mode == "flask":
         check_missing_fastapi()

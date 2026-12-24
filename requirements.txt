@@ -1,25 +1,3 @@
-aniso8601>=10.0.1
-build>=1.4.0
-click>=8.3.1
-Flask>=3.1.3
-Flask-Cors>=6.0.2
-Flask-RESTful>=0.3.10
-flask-restful-swagger-2>=0.35
-Flask-SQLAlchemy>=3.1.1
-flask-swagger-ui>=5.21.0
-greenlet>=3.3.2
-importlib-metadata>=8.7.1
-itsdangerous>=2.2.0
-Jinja2>=3.1.6
-MarkupSafe>=3.0.3
-packaging>=26.0
-pyproject-hooks>=1.2.0
-pytz>=2026.1.post1
-PyYAML>=6.0.3
-six>=1.17.0
-SQLAlchemy>=2.0.48
-tomli>=2.4.0
-typing-extensions>=4.15.0
-Werkzeug>=3.1.6
-zipp>=3.23.0
-flask-cors==6.0.5
+# Run from the repository root. Runtime dependencies are defined in pyproject.toml.
+# For the FastAPI adapter use python -m pip install ".[fastapi]" instead.
+.
