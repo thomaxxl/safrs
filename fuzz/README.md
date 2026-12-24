@@ -28,8 +28,8 @@ HTTP tests use real application routes and isolated in-memory SQLite databases
 through Flask and FastAPI test clients. They do not measure network deployment
 behavior or PostgreSQL semantics. Parity compares resource attributes and linkage
 for supported filtering, sorting, pagination and includes. Absolute URL origins
-are excluded from the comparison. Existing adapter differences for unknown sort
-fields remain covered explicitly in http_properties.py.
+are excluded from the comparison. Unknown sort fields return 400 on both adapters in strict mode. In legacy
+mode the FastAPI adapter skips the unknown field and applies the remaining sort terms.
 
 State machines generate successful attribute updates, rejected identity changes,
 creation and deletion. An invariant checks all original rows after every rule.

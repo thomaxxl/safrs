@@ -1,6 +1,7 @@
 """Standalone HTTP properties over two real SAFRS adapters and an in-memory database."""
 from contextlib import contextmanager
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlencode
@@ -242,9 +243,11 @@ def test_http_unknown_nested_include(http, parent, suffix):
 @given(parents, st.text(alphabet="abcxyz", min_size=1, max_size=12))
 def test_http_unknown_sort_field(http, parent, suffix):
     backend, get = http
+    # These fixtures construct each adapter with the environment's default mode.
+    permissive = backend == "fastapi" and os.environ.get("SAFRS_JSONAPI_MODE", "legacy") == "legacy"
     doc = get(f"/shelves/{parent}/books", {"sort": "missing_" + suffix + ",-id"},
-              400 if backend == "flask" else 200)
-    if backend == "fastapi":
+              200 if permissive else 400)
+    if permissive:
         assert [int(row["id"]) for row in doc["data"]] == books(parent)[::-1]
 
 

@@ -13,8 +13,10 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.10"
       - run: python -m pip install flake8
@@ -23,28 +25,52 @@ jobs:
           flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics --max-line-length=160
           flake8 . --count --exit-zero --max-complexity=10 --max-line-length=160 --statistics
 
-  installation:
+  documentation:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - run: python -m pip install sphinx
+      - run: python -m sphinx -n -W -b html docs "$RUNNER_TEMP/reference"
+
+  installation:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
           cache: pip
-      - name: Build a wheel and check both installs in clean environments
+      - name: Build and verify both distributions
         run: |
-          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/dist" .
+          python -m pip install build twine
+          python -m build --outdir "$RUNNER_TEMP/dist"
+          python -m twine check --strict "$RUNNER_TEMP/dist/"*
+      - name: Check wheel and source installs in fresh environments
+        run: |
           wheel=("$RUNNER_TEMP"/dist/safrs-*.whl)
-          for mode in flask fastapi; do
+          source=("$RUNNER_TEMP"/dist/safrs-*.tar.gz)
+          for mode in flask fastapi source; do
             python -m venv "$RUNNER_TEMP/$mode"
             py="$RUNNER_TEMP/$mode/bin/python"
-            package="${wheel[0]}"
-            if [ "$mode" = fastapi ]; then
-              package="$package[fastapi]"
-            fi
+            case "$mode" in
+              flask) package="${wheel[0]}"; adapter=flask ;;
+              fastapi) package="${wheel[0]}[fastapi]"; adapter=fastapi ;;
+              source) package="${source[0]}"; adapter=flask ;;
+            esac
             "$py" -m pip install "$package"
             "$py" -m pip check
-            "$py" -I tests/check_install.py "$mode"
+            "$py" -I tests/check_install.py "$adapter"
           done
 
   test:
@@ -58,14 +84,16 @@ jobs:
       SAFRS_FUZZ_DATABASE: /tmp/safrs-fuzz
       SAFRS_FUZZ_PROFILE: smoke
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
       - name: Install SAFRS and test dependencies
         run: |
-          python -m pip install -r requirements.txt ".[fastapi]" "fastapi==${{ matrix.fastapi }}" "SQLAlchemy==${{ matrix.sqlalchemy }}" pytest httpx hypothesis jsonschema logicbank
+          python -m pip install ".[test]" "fastapi==${{ matrix.fastapi }}" "SQLAlchemy==${{ matrix.sqlalchemy }}"
           python -m pip check
       - name: Check installed wheel outside the checkout
         working-directory: ${{ runner.temp }}
@@ -82,5 +110,14 @@ jobs:
         run: python -m pytest -q tests/performance
       - name: Isolated LogicBank integration
         run: python -m pytest -q tests/check_fastapi_logicbank.py
+      - name: Strict JSON:API regression tests
+        if: matrix.fastapi == '0.168.4' && matrix.sqlalchemy == '2.1.10'
+        env:
+          SAFRS_JSONAPI_MODE: strict
+        run: |
+          python -m pytest -q tests --ignore=tests/performance
+          python -m pytest -q tests/performance
+          python -m pytest -q tests/check_fastapi_logicbank.py
+          python -m pytest -q fuzz/properties.py fuzz/http_properties.py fuzz/campaign.py
       - name: Fuzz smoke tests
         run: python -m pytest -q fuzz/properties.py fuzz/http_properties.py fuzz/campaign.py

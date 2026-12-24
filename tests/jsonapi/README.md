@@ -1,6 +1,6 @@
 # SAFRS against JSON:API 1.2
 
-The [1.2 specification](https://jsonapi.org/format/1.2/#status) is a working draft. This comparison uses the text retrieved 2026-12-23 and SAFRS `a53a981`. Both adapters return `jsonapi.version = "1.0"`. The version string itself is not counted as a failure. The [version member](https://jsonapi.org/format/1.2/#document-jsonapi-object) describes the implementation's highest supported version.
+The [1.2 specification](https://jsonapi.org/format/1.2/#status) is a working draft. This comparison uses the text retrieved 2026-12-23 and the SAFRS 3.3.0 candidate. Both adapters return `jsonapi.version = "1.0"`. The version string itself is not counted as a failure. The [version member](https://jsonapi.org/format/1.2/#document-jsonapi-object) describes the implementation's highest supported version.
 
 ## Choose a mode
 
@@ -38,9 +38,7 @@ These counts describe selected server behaviors. They do not measure coverage of
 From the core repository root, use a Python environment with SAFRS, Flask-SQLAlchemy and, for FastAPI, FastAPI and its TestClient dependencies. The merge checks used Python 3.12, SQLAlchemy 2.1.10 and FastAPI 0.168.4.
 
 ```sh
-# In this workspace
-. ../projects/multi-db/.venv/bin/activate
-export PYTHONPATH="$PWD"
+python -m pip install -e ".[test]"
 for adapter in flask fastapi; do
     python tests/jsonapi/audit.py "$adapter" --mode legacy --report "/tmp/$adapter-legacy.json"
     python tests/jsonapi/audit.py "$adapter" --mode strict --strict --report "/tmp/$adapter-strict.json"

@@ -1,0 +1,40 @@
+name: Frontend dependencies
+
+on:
+  push:
+    branches: [master]
+    paths: ['**/package*.json', '.github/workflows/frontend.yml']
+  pull_request:
+    paths: ['**/package*.json', '.github/workflows/frontend.yml']
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        directory:
+          - examples/docker_fastapi_demo/frontend
+          - examples/docker_fastapi_demo/vendor/safrs-jsonapi-client
+          - safrs_playbook/starter/frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: npm audit --package-lock-only --ignore-scripts
+        working-directory: ${{ matrix.directory }}
+      - name: Build the demo with its locked dependencies
+        if: matrix.directory == 'examples/docker_fastapi_demo/frontend'
+        working-directory: ${{ matrix.directory }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
