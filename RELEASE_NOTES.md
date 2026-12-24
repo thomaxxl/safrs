@@ -1,8 +1,11 @@
 # SAFRS 3.3.0 release notes
 
-These notes describe changes since the published PyPI **3.2.0** package.
-The [file and commit inventory](docs/changes-3.2.0-to-3.3.0.md) covers the earlier
-candidate `fee1cdb`. The optional FastAPI installation described below came later.
+This 3.3.0 candidate describes changes since [SAFRS 3.2.0 on PyPI](https://pypi.org/project/safrs/3.2.0/).
+See the [source inventory](docs/changes-3.2.0-to-3.3.0.md) for the corresponding changes.
+
+**Testing before publication.** Use this checkout or build a wheel from it. The earlier
+GitHub `3.3.0` tag lacks the legacy `JSONType` reader. The earlier TestPyPI build
+includes that reader but predates strict mode and optional FastAPI installation.
 
 > **Before upgrading** — SAFRS 3.3.0 reads supported 3.2.0 `JSONType` rows
 > in place. Upgrade all readers before allowing 3.3.0 writes because 3.2.0
@@ -12,6 +15,7 @@ candidate `fee1cdb`. The optional FastAPI installation described below came late
 ## Highlights
 
 - Flask is included by default. FastAPI applications should declare `safrs[fastapi]`.
+- Both adapters now offer opt-in strict JSON:API behavior and atomic relationship replacement.
 - Explicit cross-resource authorization, query scoping and optional SQL-backed
   row/field grants on both adapters.
 - Request-bound FastAPI SQLAlchemy sessions and commit-before-success handling.
@@ -26,7 +30,7 @@ candidate `fee1cdb`. The optional FastAPI installation described below came late
 
 ## Choose an installation
 
-| Application | PyPI | Editable checkout |
+| Application | PyPI after publication | Editable checkout |
 | --- | --- | --- |
 | Flask | `python -m pip install safrs` | `python -m pip install -e .` |
 | FastAPI or both adapters | `python -m pip install "safrs[fastapi]"` | `python -m pip install -e ".[fastapi]"` |
@@ -38,8 +42,8 @@ FastAPI from a previous install and hide a missing dependency declaration.
 Importing `safrs.fastapi` without FastAPI now reports the install command.
 
 The `flask` extra remains available for compatibility. The `fastapi`, `all`, `dev`
-and `test` extras include both adapters. The repository's `requirements.txt` no
-longer installs FastAPI. Use `python -m pip install ".[fastapi]"` for FastAPI examples.
+and `test` extras include both adapters. The root `requirements.txt` installs the local project
+with its default dependencies. Use `python -m pip install ".[fastapi]"` for FastAPI examples.
 
 **Older Flask type hints** — SAFRS still requires `Flask-SQLAlchemy>=3.1.1`.
 Flask-SQLAlchemy [renamed BaseQuery to Query in 3.0](https://flask-sqlalchemy.palletsprojects.com/en/stable/api/#flask_sqlalchemy.query.Query).
@@ -60,28 +64,34 @@ import `Query` from `flask_sqlalchemy.query` on Flask-SQLAlchemy 3.x.
   0.168.4, so cleanup can reject a write before commit and trigger rollback.
   Route tests also check dependencies on nested routers.
 - The base package requires `SQLAlchemy>=2.0.48`. The FastAPI extra adds `fastapi[standard]>=0.135.1`.
-  Neither dependency has an upper bound. The CI matrix covers the four
-  combinations below.
+  The Python 3.12 test matrix pairs FastAPI 0.136.3 and 0.168.4 with SQLAlchemy
+  2.0.48 and 2.1.10. The [installation tests](tests/check_install.py) use fresh
+  environments to check the default install and the FastAPI extra.
 
-### Installation checks on Python 3.12
+## JSON:API modes and client migration
 
-Two fresh environments installed the same 3.3.0 wheel. Both passed `pip check`.
-The default install served the Flask collection and Swagger schema without FastAPI
-and returned the install hint for a FastAPI import. The extra served both adapters,
-including the FastAPI collection and OpenAPI schema. CI repeats these checks with
-[the installed-wheel smoke test](tests/check_install.py).
+Existing applications start in **legacy** mode. To opt in, set
+`jsonapi_mode="strict"` on `SafrsApi` or `SafrsFastAPI` at construction.
+The argument overrides Flask's `SAFRS_JSONAPI_MODE` configuration, which
+overrides the environment variable of the same name. Restart the application
+after changing modes.
 
-### Earlier compatibility matrix on Python 3.12
+| Behavior | Legacy | Strict |
+| --- | --- | --- |
+| Relationship self links | Full records | Identifiers. Follow `links.related` for full records |
+| Unloaded relationships | Inline data can look empty | Linkage can be omitted until requested |
+| Resource PATCH | Changing membership returns 403. Use a relationship URL | Supplied linkage replaces membership atomically with attributes |
+| Sparse fields | Relationship entries may remain | Include relationship names explicitly for linkage. Empty fieldsets omit both attributes and relationships |
+| Requests | More permissive | Checks media types, unknown reserved parameters, sort fields and identity conflicts |
 
-| FastAPI | SQLAlchemy 2.0.48 | SQLAlchemy 2.1.10 |
-| --- | ---: | ---: |
-| 0.136.3 | 873 passed | 873 passed |
-| 0.168.4 | 873 passed | 873 passed |
+**Review update payloads before switching.** Omit relationships to preserve
+membership. Send `null` to clear a to-one and `[]` to clear a to-many. Sending one
+page of IDs as a replacement can unlink other records. A missing target fails
+with 404 in either mode and rejects the accompanying attribute changes. Link
+and unlink authorization still apply.
 
-Each combination passed 773 core tests, 58 performance tests, one LogicBank
-integration test and 41 smoke fuzz tests. Installed-wheel imports and
-`pip check` passed in each environment. Both the wheel and source distribution
-passed `twine check --strict`. These results cover the local matrix only.
+Strict mode covers [selected JSON:API 1.2 draft checks](tests/jsonapi/README.md).
+The version member remains `1.0`. See [client compatibility](https://github.com/thomaxxl/safrs/wiki/Compatibility).
 
 ## Authorization and request boundaries
 
@@ -157,11 +167,9 @@ See [security hardening](docs/security-hardening.md) and
 
 ## Writes, parsing and storage
 
-- Both adapters validate supplied resource-PATCH linkage before changing
-  attributes. Missing targets return 404; changed linkage returns 403 without
-  persisting attributes. Attribute-only PATCH and unchanged authorized linkage
-  remain supported. Use dedicated relationship endpoints for linkage changes;
-  separate HTTP requests are separate transactions.
+- Both adapters validate relationship identifiers and read access before modifying
+  attributes. In legacy mode, unchanged authorized linkage is accepted. Requests
+  sent to separate relationship and resource URLs commit independently.
 - Preserve JSON:API write contracts: reject mismatched PATCH IDs, distinguish
   create from existing-row upsert status (201/200), and roll back denied writes.
   Flask create Location points to the resource instance. Flask rejects POST to
@@ -304,26 +312,22 @@ usage, row scopes, POST-upsert permissions, returned-write read permissions,
 computed setters, date formats, large pages/documents, JSONType storage and
 clients that change relationships through resource PATCH. Regenerate clients
 where schema or RPC response changes affect them. The wheel retains the Python
-requirement `>=3.10,<4`. The repository's `requirements.txt` pins Flask-Cors to 6.0.5.
+requirement `>=3.10,<4`.
 
-## Examples, tests and known limits
+## Examples, packaging and known limits
 
-- Expand RPC examples and add an authorization-registry example; update JWT,
-  filtering and database demos for current policy contracts.
-- Docker FastAPI demo uses Node 24, git, locked `npm ci`, an updated frontend
-  dependency set and GitHub JSON:API client source with local-vendor support.
-  Reuse image-installed frontend dependencies during development and report
-  startup success after checking child-process liveness.
-- Add regression sources for authorization, policy/filter boundaries, request
-  sessions, commits, parsing, computed attributes, schemas, RPCs, pagination,
-  includes and scoped count plans. Add an isolated optional LogicBank check.
-- Add Hypothesis helper/HTTP properties, smoke/deep profiles, stateful campaigns,
-  recursive documents and backend parity checks under `fuzz/`. Retain the
-  partial-PATCH finding and its regression.
-- Add a selected JSON:API 1.2 draft audit and known-gap baseline. This is not a
-  full compliance claim: media negotiation, linkage, sparse fields, several
-  write/status rules and adapter differences remain documented in
-  [the audit](tests/jsonapi/README.md).
+- The [Northwind demo](examples/docker_fastapi_demo/README.md) builds from the
+  repository root and installs this checkout with FastAPI. It replaces the former
+  3.1.7 copy, updates frontend dependencies and binds the demo to loopback by default.
+- The [playbook](safrs_playbook/README.md) uses the current checkout or an explicit
+  source or wheel. Its React-admin starter maps validation errors to form fields
+  and preserves failed edits. The [API design skill](skills/safrs-api-design/SKILL.md)
+  includes guidance for access checks and relationship updates.
+- Package metadata now comes from `pyproject.toml`, using the same version as
+  `safrs.__version__`. The `test` extra installs the regression dependencies.
+  The `dev` extra also includes build, documentation and lint tools.
+- [Tests](tests/Readme.md) cover both adapters, request isolation, permissions,
+  data upgrades, query budgets and [stateful fuzzing](fuzz/README.md).
 - FastAPI remains experimental. Structurally invalid bodies may return 422 on
-  FastAPI versus 400 on Flask; unknown-sort and create-Location differences
-  remain. See [adapter parity](docs/fastapi-parity.md).
+  FastAPI and 400 on Flask. In legacy mode, handling of unknown sort fields and
+  the trailing slash on creation links can differ between adapters.
