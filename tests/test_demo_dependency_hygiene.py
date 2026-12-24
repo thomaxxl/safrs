@@ -47,14 +47,16 @@ def test_frontend_lock_keeps_security_fixed_dependency_floors() -> None:
     lock = _read_json(FRONTEND_ROOT / "package-lock.json")
     minimum_versions = {
         "@vitejs/plugin-react": Version("6.0.2"),
-        "dompurify": Version("3.4.11"),
+        "dompurify": Version("3.5.2"),
         "lodash": Version("4.18.1"),
         "picomatch": Version("4.0.4"),
-        "postcss": Version("8.5.14"),
+        "nanoid": Version("3.3.20"),
+        "source-map-js": Version("1.3.0"),
+        "postcss": Version("8.5.35"),
         "react-admin": Version("5.14.6"),
-        "react-router": Version("7.18.0"),
-        "react-router-dom": Version("7.18.0"),
-        "vite": Version("8.0.16"),
+        "react-router": Version("7.18.8"),
+        "react-router-dom": Version("7.18.8"),
+        "vite": Version("8.4.5"),
         "yaml": Version("2.8.3"),
     }
 
@@ -65,6 +67,7 @@ def test_frontend_lock_keeps_security_fixed_dependency_floors() -> None:
 
     assert _locked_versions(lock, "@babel/core") == set()
     assert _locked_versions(lock, "esbuild") == set()
+    assert _locked_versions(lock, "decode-uri-component") == set()
 
 
 def test_vendored_client_lock_contains_only_runtime_dependencies() -> None:
@@ -86,3 +89,24 @@ def test_demo_container_installs_the_audited_frontend_lock() -> None:
     assert "npm ci --no-audit --no-fund" in entrypoint
     assert "--package-lock=false" not in dockerfile
     assert "--package-lock=false" not in entrypoint
+
+
+def test_demo_installs_the_root_package_with_fastapi() -> None:
+    import yaml
+
+    compose = yaml.safe_load((DEMO_ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
+    build = compose["services"]["northwind-demo"]["build"]
+    assert (DEMO_ROOT / build["context"]).resolve() == REPO_ROOT
+    dockerfile = REPO_ROOT / build["dockerfile"]
+    assert dockerfile == DEMO_ROOT / "Dockerfile"
+    image = dockerfile.read_text(encoding="utf-8")
+    assert "/opt/safrs[fastapi]" in image
+    assert "COPY safrs /opt/safrs/safrs" in image
+    assert not (DEMO_ROOT / "vendor/safrs/pyproject.toml").exists()
+    assert not (VENDOR_ROOT / "old_refs/simple-spa").is_symlink()
+    assert "vendor/safrs" not in (DEMO_ROOT / "backend/requirements.txt").read_text(encoding="utf-8")
+    assert "COPY . " not in image
+    ignore = (DEMO_ROOT / "Dockerfile.dockerignore").read_text(encoding="utf-8").splitlines()
+    assert [line for line in ignore if line and not line.startswith("#")][0] == "**"
+    assert "**/.env*" in ignore
+    assert "**/node_modules/" in ignore

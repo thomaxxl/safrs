@@ -10,7 +10,7 @@ from safrs.fastapi import SafrsFastAPI
 
 from .config import get_settings
 from .db import create_runtime
-from .models import EXPOSED_MODELS, EXPOSED_RESOURCE_NAMES
+from .models import EXPOSED_MODELS
 
 
 def create_fastapi_app() -> FastAPI:
@@ -31,14 +31,12 @@ def create_fastapi_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-    @app.middleware("http")
-    async def _remove_session_middleware(request, call_next):
-        try:
-            return await call_next(request)
-        finally:
-            runtime.session.remove()
-
-    api = SafrsFastAPI(app, prefix=settings.api_prefix)
+    api = SafrsFastAPI(
+        app,
+        prefix=settings.api_prefix,
+        app_db=runtime.wrapper,
+        session_factory=runtime.session.session_factory,
+    )
     app.state.safrs_api = api
     app.state.safrs_runtime = runtime
 

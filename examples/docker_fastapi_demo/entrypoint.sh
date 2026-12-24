@@ -28,14 +28,14 @@ start_background() {
 SEED_DB="$SOURCE_ROOT/backend/data/northwind.sqlite"
 RUNTIME_DB="${NORTHWIND_DB_PATH:-/data/northwind.sqlite}"
 
+export PYTHONPATH="$SOURCE_ROOT/backend/src:$SOURCE_ROOT/examples:$SOURCE_ROOT/examples/authentication:$SOURCE_ROOT/examples/mini_examples${PYTHONPATH:+:$PYTHONPATH}"
 if [ "$SOURCE_ROOT" = "/demo" ]; then
-  export PYTHONPATH="/demo/backend/src:/demo/examples:/demo/examples/authentication:/demo/examples/mini_examples:/demo/vendor/safrs${PYTHONPATH:+:$PYTHONPATH}"
+  export PYTHONPATH="/workspace:$PYTHONPATH"
   cp /demo/nginx.conf /etc/nginx/sites-enabled/default
   rm -rf /usr/share/nginx/html
   ln -s /demo/site /usr/share/nginx/html
-else
-  export PYTHONPATH="/app/backend/src:/app/examples:/app/examples/authentication:/app/examples/mini_examples:/app/vendor/safrs${PYTHONPATH:+:$PYTHONPATH}"
 fi
+SAFRS_DIR=$(python -c 'from pathlib import Path; import safrs; print(Path(safrs.__file__).parent)')
 
 rm -f /srv/demo-code
 ln -s "$SOURCE_ROOT/examples" /srv/demo-code
@@ -56,30 +56,22 @@ export VITE_DEV_PORT="5173"
 export VITE_HMR_CLIENT_PORT="${DEMO_EXTERNAL_PORT:-8000}"
 export VITE_HMR_PATH="/admin-app/__vite_hmr"
 
-USE_LOCAL_SAFRS_JSONAPI_CLIENT_DEFAULT=0
-if [ "$SOURCE_ROOT" = "/demo" ] && [ -f "$SOURCE_ROOT/vendor/safrs-jsonapi-client/package.json" ]; then
-  USE_LOCAL_SAFRS_JSONAPI_CLIENT_DEFAULT=1
-fi
-
-LOCAL_CLIENT_DIR=""
-if is_true "${USE_LOCAL_SAFRS_JSONAPI_CLIENT:-$USE_LOCAL_SAFRS_JSONAPI_CLIENT_DEFAULT}"; then
-  LOCAL_CLIENT_DIR="$SOURCE_ROOT/vendor/safrs-jsonapi-client"
-  if [ ! -f "$LOCAL_CLIENT_DIR/package.json" ]; then
-    echo "USE_LOCAL_SAFRS_JSONAPI_CLIENT is set, but $LOCAL_CLIENT_DIR is missing" >&2
-    exit 1
-  fi
-fi
-
 if [ "$SOURCE_ROOT" = "/demo" ]; then
+  # Restore locked dependencies on each container start, including when
+  # switching back from the optional local client. Keep host modules isolated.
   mkdir -p /demo/frontend/node_modules
-  if [ ! -x /demo/frontend/node_modules/.bin/vite ]; then
-    cp -a /app/frontend/node_modules/. /demo/frontend/node_modules/
-  fi
+  rm -rf /demo/frontend/node_modules/safrs-jsonapi-client
+  cp -a /app/frontend/node_modules/. /demo/frontend/node_modules/
 elif [ ! -x /app/frontend/node_modules/.bin/vite ]; then
   (cd /app/frontend && npm ci --no-audit --no-fund)
 fi
 
-if [ -n "$LOCAL_CLIENT_DIR" ]; then
+if is_true "${USE_LOCAL_SAFRS_JSONAPI_CLIENT:-0}"; then
+  LOCAL_CLIENT_DIR="$SOURCE_ROOT/vendor/safrs-jsonapi-client"
+  if [ ! -f "$LOCAL_CLIENT_DIR/dist/index.mjs" ]; then
+    echo "Missing built client at $LOCAL_CLIENT_DIR/dist/index.mjs. Build it or unset USE_LOCAL_SAFRS_JSONAPI_CLIENT." >&2
+    exit 1
+  fi
   rm -rf "$SOURCE_ROOT/frontend/node_modules/safrs-jsonapi-client"
   ln -s "$LOCAL_CLIENT_DIR" "$SOURCE_ROOT/frontend/node_modules/safrs-jsonapi-client"
 fi
@@ -91,7 +83,7 @@ if is_true "${NORTHWIND_FASTAPI_RELOAD:-0}"; then
     --port 5656 \
     --reload \
     --reload-dir "$SOURCE_ROOT/backend/src" \
-    --reload-dir "$SOURCE_ROOT/vendor/safrs"
+    --reload-dir "$SAFRS_DIR"
 else
   start_background python "$SOURCE_ROOT/backend/run.py" fastapi --host 127.0.0.1 --port 5656
 fi
@@ -103,7 +95,7 @@ if is_true "${DEMO_JWT_RELOAD:-0}"; then
     --port 5001 \
     --reload \
     --reload-dir "$SOURCE_ROOT/examples/authentication" \
-    --reload-dir "$SOURCE_ROOT/vendor/safrs"
+    --reload-dir "$SAFRS_DIR"
 else
   start_background python "$SOURCE_ROOT/examples/authentication/demo_jwt.py"
 fi
@@ -115,7 +107,7 @@ if is_true "${DEMO_MINI_EXAMPLES_RELOAD:-0}"; then
     --port 5005 \
     --reload \
     --reload-dir "$SOURCE_ROOT/examples" \
-    --reload-dir "$SOURCE_ROOT/vendor/safrs"
+    --reload-dir "$SAFRS_DIR"
 else
   start_background python "$SOURCE_ROOT/examples/demo_relationship.py"
 fi
@@ -127,21 +119,21 @@ if is_true "${DEMO_MINI_EXAMPLES_RELOAD:-0}"; then
     --port 5002 \
     --reload \
     --reload-dir "$SOURCE_ROOT/examples/mini_examples" \
-    --reload-dir "$SOURCE_ROOT/vendor/safrs"
+    --reload-dir "$SAFRS_DIR"
   start_background uvicorn ex08_rpc:create_app \
     --factory \
     --host 127.0.0.1 \
     --port 5003 \
     --reload \
     --reload-dir "$SOURCE_ROOT/examples/mini_examples" \
-    --reload-dir "$SOURCE_ROOT/vendor/safrs"
+    --reload-dir "$SAFRS_DIR"
   start_background uvicorn ex11_search:create_app \
     --factory \
     --host 127.0.0.1 \
     --port 5004 \
     --reload \
     --reload-dir "$SOURCE_ROOT/examples/mini_examples" \
-    --reload-dir "$SOURCE_ROOT/vendor/safrs"
+    --reload-dir "$SAFRS_DIR"
 else
   start_background python "$SOURCE_ROOT/examples/mini_examples/ex06_filtering.py"
   start_background python "$SOURCE_ROOT/examples/mini_examples/ex08_rpc.py"

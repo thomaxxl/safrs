@@ -6,7 +6,6 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import jwt
-import safrs
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
@@ -71,7 +70,7 @@ class User(SAFRSBase, Base):
     @jsonapi_filter_fields("username")
     def filter(cls, *args: Any, **kwargs: Any) -> Any:
         _ = kwargs
-        return cls.query.filter_by(username=args[0])
+        return cls._s_query.filter_by(username=args[0])
 
 
 def create_access_token(username: str) -> str:
@@ -135,15 +134,7 @@ def create_app() -> FastAPI:
     session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
     session = scoped_session(session_factory)
 
-    safrs.DB = _SAFRSDBWrapper(session, Base)
-
     Base.metadata.create_all(engine)
-    if session.query(User).count() == 0:
-        user = User(id="user2", username="user2")
-        session.add(user)
-        session.add(Item(id="item1", name="item test", user=user))
-        session.commit()
-
     app = FastAPI(
         title="SAFRS JWT Authentication Example",
         description=DOCS_DESCRIPTION,
@@ -152,14 +143,21 @@ def create_app() -> FastAPI:
         openapi_url=OPENAPI_PATH,
     )
 
-    @app.middleware("http")
-    async def safrs_session_middleware(request: Request, call_next):
+    api = SafrsFastAPI(
+        app,
+        prefix=API_PREFIX,
+        app_db=_SAFRSDBWrapper(session, Base),
+        session_factory=session_factory,
+    )
+    with api.runtime_context():
         try:
-            return await call_next(request)
+            if session.query(User).count() == 0:
+                user = User(id="user2", username="user2")
+                session.add(user)
+                session.add(Item(id="item1", name="item test", user=user))
+                session.commit()
         finally:
             session.remove()
-
-    api = SafrsFastAPI(app, prefix=API_PREFIX)
     api.expose_object(Item)
     api.expose_object(User, dependencies=[Depends(require_bearer_token)])
 

@@ -3,9 +3,8 @@ from __future__ import annotations
 import os
 from typing import Any, Callable
 
-import safrs
 import uvicorn
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 from safrs.fastapi.api import SafrsFastAPI
 from sqlalchemy import create_engine
@@ -32,9 +31,7 @@ def create_example_app(
     session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
     session = scoped_session(session_factory)
 
-    safrs.DB = _SAFRSDBWrapper(session, base_model)
     base_model.metadata.create_all(engine)
-    seed_data(session)
 
     api_prefix = f"{example_prefix}/api"
     docs_path = f"{example_prefix}/docs"
@@ -49,14 +46,17 @@ def create_example_app(
         openapi_url=openapi_path,
     )
 
-    @app.middleware("http")
-    async def safrs_session_middleware(request: Request, call_next):
+    api = SafrsFastAPI(
+        app,
+        prefix=api_prefix,
+        app_db=_SAFRSDBWrapper(session, base_model),
+        session_factory=session_factory,
+    )
+    with api.runtime_context():
         try:
-            return await call_next(request)
+            seed_data(session)
         finally:
             session.remove()
-
-    api = SafrsFastAPI(app, prefix=api_prefix)
     expose(api)
 
     @app.get(example_prefix, include_in_schema=False)

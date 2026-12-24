@@ -1,9 +1,2 @@
--e ../vendor/safrs
-Flask
-Flask-Cors
-fastapi
-gunicorn
-PyJWT
-PyYAML
-SQLAlchemy
-uvicorn
+# The demo also requires this checkout's FastAPI extra. See README.md.
+PyJWT>=2

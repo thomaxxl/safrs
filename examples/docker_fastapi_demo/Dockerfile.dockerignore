@@ -1,0 +1,27 @@
+# Allow only the framework package and the Northwind demo in this root context.
+**
+!pyproject.toml
+!README.md
+!LICENSE
+!safrs/**/*.py
+!examples/docker_fastapi_demo/backend/run.py
+!examples/docker_fastapi_demo/backend/requirements.txt
+!examples/docker_fastapi_demo/backend/src/**/*.py
+!examples/docker_fastapi_demo/backend/data/northwind.sqlite
+!examples/docker_fastapi_demo/examples/**/*.py
+!examples/docker_fastapi_demo/frontend/package*.json
+!examples/docker_fastapi_demo/frontend/tsconfig*.json
+!examples/docker_fastapi_demo/frontend/vite.config.ts
+!examples/docker_fastapi_demo/frontend/index.html
+!examples/docker_fastapi_demo/frontend/src/**
+!examples/docker_fastapi_demo/reference/nw-admin.yaml
+!examples/docker_fastapi_demo/site/index.html
+!examples/docker_fastapi_demo/vendor/safrs-jsonapi-client/package.json
+!examples/docker_fastapi_demo/vendor/safrs-jsonapi-client/dist/**
+!examples/docker_fastapi_demo/nginx.conf
+!examples/docker_fastapi_demo/entrypoint.sh
+**/.env*
+**/node_modules/
+**/.venv/
+**/__pycache__/
+**/.git/

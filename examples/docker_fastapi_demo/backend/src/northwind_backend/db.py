@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import safrs
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, scoped_session, sessionmaker
 
@@ -41,6 +40,5 @@ def create_runtime(db_path: Path) -> RuntimeDB:
     )
     session = scoped_session(session_factory)
     wrapper = SAFRSDBWrapper(session, Base)
-    safrs.DB = wrapper
     Base.metadata.create_all(engine)
     return RuntimeDB(engine=engine, session=session, wrapper=wrapper)
