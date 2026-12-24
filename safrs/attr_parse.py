@@ -19,6 +19,15 @@ def _parse_time_value(attr_val: Any) -> datetime.time:
     return datetime.datetime.strptime(str(attr_val), "%H:%M:%S").time()
 
 
+def _parse_bool_value(attr_val: str) -> bool:
+    lowered = attr_val.lower()
+    if lowered in {"1", "true", "yes", "on"}:
+        return True
+    if lowered in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError("invalid boolean")
+
+
 def _parse_temporal_attr(column: Any, attr_val: Any) -> tuple[bool, Any]:
     if column.type.python_type == datetime.datetime:
         try:
@@ -73,6 +82,8 @@ def parse_attr(column: Any, attr_val: Any) -> Any:
     if parsed:
         return parsed_value
     try:
+        if python_type is bool and isinstance(attr_val, str):
+            return _parse_bool_value(attr_val)
         attr_val = python_type(attr_val)
     except (TypeError, ValueError, OverflowError) as exc:
         column_name = getattr(column, "name", getattr(column, "key", "<unknown>"))

@@ -74,6 +74,25 @@ def test_parse_attr_preserves_null_temporal_values(column_type: type[Any]) -> No
     assert parse_attr(column, None) is None
 
 
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("false", False), ("False", False), ("0", False), ("off", False), ("true", True), ("1", True), (False, False)],
+)
+def test_parse_attr_coerces_boolean_strings(value: Any, expected: bool) -> None:
+    column = sqlalchemy.Column("enabled", sqlalchemy.Boolean)
+
+    assert parse_attr(column, value) is expected
+
+
+def test_parse_attr_rejects_unknown_boolean_strings() -> None:
+    column = sqlalchemy.Column("enabled", sqlalchemy.Boolean)
+
+    with pytest.raises(ValidationError) as exc_info:
+        parse_attr(column, "maybe")
+
+    assert exc_info.value.message == 'Validation Error: Invalid value for attribute "enabled"'
+
+
 @pytest.mark.parametrize("exception_type", [TypeError, ValueError, OverflowError])
 def test_parse_attr_rejects_custom_deserializer_errors(
     exception_type: type[Exception],
