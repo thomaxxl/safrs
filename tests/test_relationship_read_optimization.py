@@ -841,15 +841,16 @@ def test_relationship_pagination_malformed_nested_http(read_harness, field):
     assert notes == [child * 10 + index for child in (3, 4) for index in indices]
 
 
-@pytest.mark.parametrize("ids,status", [
-    (["11", "999999"], 404),
-    (["11", "21"], 403),
-    (["11", ""], 400),
-    (["11"], 403),
-    ([], 403),
-    (["11", "12", "13", "14", "15"], 200),
+@pytest.mark.parametrize("ids,legacy_status,strict_status", [
+    (["11", "999999"], 404, 404),
+    (["11", "21"], 403, 403),
+    (["11", ""], 400, 400),
+    (["11"], 403, 200),
+    ([], 403, 200),
+    (["11", "12", "13", "14", "15"], 200, 200),
 ])
-def test_resource_patch_checks_linkage_before_changing_attributes(read_harness, monkeypatch, ids, status):
+def test_resource_patch_checks_linkage_before_changing_attributes(read_harness, monkeypatch, ids, legacy_status, strict_status):
+    status = strict_status if read_harness.api.jsonapi_mode == "strict" else legacy_status
     path = "/read_opt_child/1"
     before = read_harness.get(path, {"include": "notes"})[0]["data"]
     data = {
@@ -870,12 +871,17 @@ def test_resource_patch_checks_linkage_before_changing_attributes(read_harness, 
         read_harness.client.patch, path, json={"data": data},
         headers={"Content-Type": "application/vnd.api+json"},
     )
-    assert response.status_code == status, response.get_data() if read_harness.backend == "flask" else response.content
-    if "21" in ids:
-        assert (21, "read") in checked
-    after = read_harness.get("/read_opt_child/1", {"include": "notes"})[0]["data"]
-    assert after["relationships"]["notes"]["data"] == before["relationships"]["notes"]["data"]
-    assert after["attributes"]["name"] == ("new-name" if status == 200 else before["attributes"]["name"])
-    if status == 200:
+    try:
+        assert response.status_code == status, response.get_data() if read_harness.backend == "flask" else response.content
+        if "21" in ids:
+            assert (21, "read") in checked
+        after = read_harness.get("/read_opt_child/1", {"include": "notes"})[0]["data"]
+        expected = data if status == 200 else before
+        assert after["relationships"]["notes"]["data"] == expected["relationships"]["notes"]["data"]
+        assert after["attributes"]["name"] == expected["attributes"]["name"]
+    finally:
+        # Strict PATCH may unlink notes. Restore the module-scoped fixture for the next case.
+        original_ids = [int(item["id"]) for item in before["relationships"]["notes"]["data"]]
         with read_harness.engine.begin() as conn:
             conn.execute(ReadChild.__table__.update().where(ReadChild.id == 1).values(name=before["attributes"]["name"]))
+            conn.execute(ReadNote.__table__.update().where(ReadNote.id.in_(original_ids)).values(child_id=1))

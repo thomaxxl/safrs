@@ -242,7 +242,9 @@ class SAFRS:
                 instance_path = _instance_path(Model, obj).rstrip("/")
                 return f"{instance_path}/{rel_name}"
 
+            safrs_api = current_app.extensions.get("safrs_api")
             context = JsonApiContext(
+                strict_jsonapi=getattr(safrs_api, "jsonapi_mode", "legacy") == "strict",
                 query_params=request.args,
                 prefix=prefix,
                 collection_path_builder=_collection_path,
@@ -250,7 +252,6 @@ class SAFRS:
                 relationship_path_builder=_relationship_path,
                 operation_authorizer=run_model_operation_access_check,
             )
-            safrs_api = current_app.extensions.get("safrs_api")
             registry = getattr(safrs_api, "authorization", None)
             principal_provider = getattr(safrs_api, "principal_provider", None)
             if registry is not None and principal_provider is not None:

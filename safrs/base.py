@@ -213,7 +213,7 @@ from .jsonapi_attr import (
 from .api_doc import get_doc
 from .util import ClassPropertyDescriptor, classproperty
 from .model_config import SAFRSModelConfig
-from .jsonapi_context import maybe_jsonapi_context
+from .jsonapi_context import maybe_jsonapi_context, strict_jsonapi
 from .filtering import apply_filter_json, materialize_for_authorization
 from .authorization import (
     apply_authorization_scope,
@@ -587,6 +587,10 @@ def run_model_operation_access_check(model: Any, action: str) -> None:
 
 def run_relationship_read_access_check(relationship: Any) -> None:
     """Run direct relationship decorators when that relationship is included."""
+    _run_relationship_access_check(relationship, "get")
+
+
+def _run_relationship_access_check(relationship: Any, method: str) -> None:
     if not has_request_context():
         return
     decorators = list(getattr(relationship, "decorators", []) or [])
@@ -596,18 +600,19 @@ def run_relationship_read_access_check(relationship: Any) -> None:
     if cache is None:
         cache = set()
         g._safrs_relationship_access_cache = cache
-    cache_key = id(relationship)
+    cache_key = (id(relationship), method)
     if cache_key in cache:
         return
 
     def authorized_relationship(*_args: Any, **_kwargs: Any) -> bool:
         return True
 
-    authorized_relationship.__name__ = "get"
+    authorized_relationship.__name__ = method
     decorated = authorized_relationship
     for decorator in decorators:
         decorated = decorator(decorated)
-    decorated()
+    if decorated() is not True:
+        raise UnAuthorizedError("Relationship access denied")
     cache.add(cache_key)
 
 
@@ -640,29 +645,30 @@ def check_relationship_write_permission(instance: Any, relationship_name: str) -
         reject_current_relationship_mutation(instance.__class__, relationship.mapper.class_)
 
 
+def _resolve_linkage_identifier(target: Any, item: Any) -> Any:
+    """Check identifier shape, read scope and access before using a linked row."""
+    if (
+        not isinstance(item, dict)
+        or item.get("type") != target._s_type
+        or not isinstance(item.get("id"), str)
+        or not item["id"]
+        or "attributes" in item
+        or "relationships" in item
+    ):
+        raise ValidationError("Invalid relationship identifier")
+    try:
+        scoped = target._s_query_scope(target._s_get_instance_by_id(item["id"]))
+        row = next(iter(scoped), None)
+    except OverflowError as exc:
+        raise IntegerOverflowError("Invalid relationship identifier") from exc
+    if row is None:
+        raise NotFoundError()
+    run_instance_access_check(target, row, "read")
+    return row
+
+
 def _patch_linkage_ids(target: Any, identifiers: list[Any]) -> set[str]:
-    """Resolve existing identifiers only, using the target's read scope."""
-    requested = set()
-    for item in identifiers:
-        if (
-            not isinstance(item, dict)
-            or item.get("type") != target._s_type
-            or not isinstance(item.get("id"), str)
-            or not item["id"]
-            or "attributes" in item
-            or "relationships" in item
-        ):
-            raise ValidationError("Invalid relationship identifier")
-        try:
-            scoped = target._s_query_scope(target._s_get_instance_by_id(item["id"]))
-            row = next(iter(scoped), None)
-        except OverflowError as exc:
-            raise IntegerOverflowError("Invalid relationship identifier") from exc
-        if row is None:
-            raise NotFoundError()
-        run_instance_access_check(target, row, "read")
-        requested.add(row.jsonapi_id)
-    return requested
+    return {_resolve_linkage_identifier(target, item).jsonapi_id for item in identifiers}
 
 
 def validate_patch_relationships(parent: Any, relationships: Any) -> None:
@@ -1314,6 +1320,52 @@ class SAFRSBase(Model):
         if _request_uow_active():
             tx.current_session().flush()
 
+    def _s_replace_linkage(self: Any, relationships: Any) -> None:
+        """Resolve and authorize a resource's linkage before changing its fields."""
+        if not isinstance(relationships, dict):
+            raise ValidationError("Expected a relationships object")
+        replacements = {}
+        for name, value in relationships.items():
+            rel = self.__mapper__.relationships.get(name)
+            if rel is None or not isinstance(value, dict) or "data" not in value:
+                raise ValidationError("Invalid relationship payload")
+            check_relationship_write_permission(self, name)
+            target = rel.mapper.class_
+            if rel.viewonly or name not in self._s_relationships:
+                raise UnAuthorizedError("Relationship replacement is not allowed")
+            methods = getattr(rel, "http_methods", target.http_methods)
+            if not target._s_supports_http_method("PATCH") or "PATCH" not in methods:
+                raise ValidationError("Target does not allow relationship writes", 405)
+            _run_relationship_access_check(rel, "patch")
+
+            data = value["data"]
+            if rel.uselist != isinstance(data, list):
+                raise ValidationError("Relationship cardinality mismatch")
+            identifiers = data if rel.uselist else ([] if data is None else [data])
+            limit = int(get_config("MAX_BULK_ITEMS") or 0)
+            if limit > 0 and len(identifiers) > limit:
+                raise ValidationError("Too many relationship identifiers")
+            members = []
+            seen = set()
+            for item in identifiers:
+                member = _resolve_linkage_identifier(target, item)
+                run_instance_access_check(target, member, "link")
+                if id(member) not in seen:
+                    members.append(member)
+                    seen.add(id(member))
+
+            current = getattr(self, name)
+            previous = current if rel.uselist else ([] if current is None else [current])
+            for member in previous:
+                if id(member) not in seen:
+                    if rel.cascade.delete_orphan:
+                        raise UnAuthorizedError("Replacement would delete a related resource")
+                    run_instance_access_check(target, member, "unlink")
+            replacements[name] = members if rel.uselist else (members[0] if members else None)
+            tx.note_write(target)
+        for name, replacement in replacements.items():
+            setattr(self, name, replacement)
+
     def _add_rels(self: Any, **params: Any) -> None:
         """
         Add relationship data provided in a POST, cfr. https://jsonapi.org/format/#crud-creating
@@ -1369,6 +1421,18 @@ class SAFRSBase(Model):
                 raise ValidationError("Cannot add relationships (_s_allow_add_rels not set)")
             if not isinstance(rel_val, dict) or not "data" in rel_val:
                 raise ValidationError("Invalid relationship payload")
+            # HTTP resource identifiers reference existing rows. Keep the
+            # separate SAFRS nested-resource extension for full documents.
+            data = rel_val["data"]
+            items = data if isinstance(data, list) else [data]
+            if strict_jsonapi() and _request_uow_active():
+                nested = [isinstance(item, dict) and ("attributes" in item or "relationships" in item)
+                          for item in items]
+                if not any(nested):
+                    self._s_replace_linkage({rel_name: rel_val})
+                    continue
+                if not all(nested):
+                    raise ValidationError("Cannot mix identifiers and nested resource writes")
             target_class = rel.mapper.class_
             if not self.included_list:
                 self.included_list = []
@@ -1653,7 +1717,7 @@ class SAFRSBase(Model):
         ctx = maybe_jsonapi_context()
         if ctx is not None:
             context_fields = ctx.sparse_fields_for_model(self.__class__)
-            if context_fields:
+            if context_fields is not None:
                 fields = context_fields
         elif has_request_context():
             fields = request.fields.get(self._s_class_name, fields)
@@ -1957,6 +2021,10 @@ class SAFRSBase(Model):
             self_link = self._s_url
         attributes = self.to_dict()
         relationships = self._s_get_related()
+        # Traverse requested includes even if linkage is hidden by a fieldset.
+        wanted = ctx.sparse_fields_for_model(self.__class__) if ctx is not None and ctx.strict_jsonapi else None
+        if wanted is not None:
+            relationships = {key: value for key, value in relationships.items() if key in wanted}
         if ctx is not None:
             ctx.ja_data.add(self)
         elif has_request_context():
@@ -2164,7 +2232,7 @@ class SAFRSBase(Model):
                     about the relationship.
             A relationship object that represents a to-many relationship
             MAY also contain pagination links under the links member, as described below.
-            SAFRS currently implements links with self
+            The self link addresses identifiers and related addresses full resources.
             """
             meta: dict[str, Any] = {}
             rel_name = relationship.key
@@ -2210,7 +2278,14 @@ class SAFRSBase(Model):
                 rel_link = ctx.relationship_path(self.__class__, self, rel_name)
             else:
                 rel_link = urljoin(self._s_url, rel_name)
-            relationships[rel_name] = self._s_relationship_result(rel_link, data, meta)
+            result = self._s_relationship_result(rel_link, data, meta)
+            if ctx is not None and ctx.strict_jsonapi:
+                base = ctx.instance_path(self.__class__, self).rstrip("/")
+                result["links"] = {"self": f"{base}/relationships/{rel_name}", "related": rel_link}
+                if rel_name not in included_rels and include_all not in included_list:
+                    # Missing linkage means unfetched. Null and [] mean known empty.
+                    result.pop("data", None)
+            relationships[rel_name] = result
 
         return relationships
 

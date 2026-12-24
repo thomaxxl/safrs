@@ -72,6 +72,11 @@ SAFRS models inherit both `SAFRSBase` and the SQLAlchemy model base. You then ex
 - `SafrsApi(...).expose_object(Model)` for Flask
 - `SafrsFastAPI(...).expose_object(Model)` for the FastAPI adapter
 
+Both adapters default to `legacy` JSON:API behavior. Pass `jsonapi_mode="strict"` to
+`SafrsApi` or `SafrsFastAPI` to enable the audited JSON:API 1.2 draft changes.
+Review [mode configuration and migration notes](tests/jsonapi/README.md)
+before switching, especially if clients send relationships in PATCH requests.
+
 Run the smallest Flask example:
 
 ```bash
