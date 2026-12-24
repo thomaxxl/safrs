@@ -161,6 +161,33 @@ def test_sort_rejects_class_and_row_protected_fields() -> None:
     assert client.get(collection, query_string={"sort": "-secret"}).status_code == 400
 
 
+def test_descending_id_sort_uses_a_differently_named_primary_key() -> None:
+    db = SQLAlchemy()
+
+    class NumberedRow(SAFRSBase, db.Model):
+        __tablename__ = "security_reassessment_numbered_rows"
+
+        row_no = db.Column(db.Integer, primary_key=True)
+        label = db.Column(db.String)
+
+    app = Flask(__name__)
+    app.config.update(SQLALCHEMY_DATABASE_URI="sqlite://", TESTING=True)
+    db.init_app(app)
+    with app.app_context():
+        db.create_all()
+        db.session.add_all([NumberedRow(row_no=number, label=str(number)) for number in (1, 2, 3)])
+        db.session.commit()
+        api = SafrsApi(app, host="localhost", swaggerui_blueprint=False, app_db=db)
+        api.expose_object(NumberedRow)
+
+    client = app.test_client()
+    collection = f"/{NumberedRow._s_collection_name}/"
+    ascending = client.get(collection, query_string={"sort": "id"}).get_json()
+    descending = client.get(collection, query_string={"sort": "-id"}).get_json()
+    assert [item["id"] for item in ascending["data"]] == ["1", "2", "3"]
+    assert [item["id"] for item in descending["data"]] == ["3", "2", "1"]
+
+
 def test_custom_filters_require_and_enforce_declared_read_fields() -> None:
     db = SQLAlchemy()
 

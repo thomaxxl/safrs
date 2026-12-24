@@ -105,6 +105,8 @@ def jsonapi_sort(object_query: Any, safrs_object: Any) -> Any:
                     attr = getattr(safrs_object, safrs_object.id_type.primary_keys[0], None)  # todo: composite keys edge case
                     if attr is not None:  # might be the case if pk is unicode
                         sort_attr = attr.name
+                        if reverse:
+                            attr = attr.desc()
                 else:
                     continue
         elif attr is None or sort_attr not in safrs_object._s_jsonapi_attrs:
