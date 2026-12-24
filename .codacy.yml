@@ -1,12 +1,6 @@
-# We're only interested in safrs/*
 exclude_paths:
-          - 'codegen/**'
-          - 'jsonapi-admin/**'
-          - 'swagger-editor/**'
-          - 'tests/**'
-          - 'examples/**'
-          - 'docs/**'
-          - 'expose_existing/**'
-          - '*md'
-          - '**md'
-          - 'README.md'
+  - 'tests/**'
+  - 'examples/**'
+  - 'docs/**'
+  - 'safrs_playbook/**'
+  - '**.md'

@@ -2,8 +2,9 @@
 
 Examples are grouped by purpose so it is clear where to start.
 
-- Python target: `>=3.9`
-- Install base deps: `pip install -r examples/requirements.txt`
+Use Python 3.10 or later. Run `python -m pip install -e .` from the repository root
+for Flask, or `python -m pip install -e ".[fastapi]"` for both adapters.
+Some examples need additional packages from `examples/requirements.txt`.
 
 ## Start Here
 
@@ -81,8 +82,8 @@ Examples are grouped by purpose so it is clear where to start.
 
 ## Docker Example
 
-- `docker_sqlite_demo/`: SQLite-only containerized demo.
-- See `examples/docker_sqlite_demo/README.md` for details.
+- [Flask and SQLite](docker_sqlite_demo/README.md)
+- [FastAPI and Northwind](docker_fastapi_demo/README.md) with a React-admin frontend.
 
 ## Optional Dependencies
 
@@ -97,13 +98,3 @@ Examples are grouped by purpose so it is clear where to start.
 - `demo_fastapi.py` uses `./demo_fastapi.db`.
 - `mini_fastapi_app.py` uses `./mini_fastapi.db`.
 - Auth demos use sqlite files in `/tmp`.
-
-## Missing Docs References
-
-Project docs still reference paths that are not present in this tree:
-
-- `examples/models.py`
-- `examples/employees.py`
-- `examples/expose_existing/expose_models.py`
-
-Treat these as missing/restoration-needed until docs or examples are reconciled.

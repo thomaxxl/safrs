@@ -12,7 +12,8 @@ __pycache__/
 node_modules/
 examples/docker_fastapi_demo/frontend/dist/
 develop-eggs/
-./dist/
+/dist/
+/build/
 downloads/
 eggs/
 .eggs/

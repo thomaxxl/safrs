@@ -1,5 +1,4 @@
-swagger-editor/** linguist-vendored=true
-swagger-editor/** linguist-vendored=true
-jsonapi-admin/** linguist-vendored=true
-codegen/** linguist-vendored=true
 *.py diff=python
+# Preserve the space that represents an empty context line in a unified diff.
+safrs_playbook/starter/**/*.patch whitespace=-blank-at-eol,-blank-at-eof
+examples/docker_fastapi_demo/vendor/** linguist-vendored=true
