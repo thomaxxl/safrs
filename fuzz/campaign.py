@@ -1,11 +1,11 @@
 """Additional generated endpoint and state transition checks."""
 import json
 import os
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from hypothesis import given, note, settings, strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, rule, invariant
 import pytest
-from http_properties import client_for, books
+from http_properties import books, client_for, leaves
 
 values = st.text(max_size=80)
 pages = st.one_of(st.integers(-(2**63), 2**63), values)
@@ -155,17 +155,52 @@ def test_unicode_serialization(writable_client, label):
     assert status in (200, 204)
 
 
-@pytest.mark.parametrize("backend", ["flask", "fastapi"])
+@pytest.fixture(scope="module", params=["flask", "fastapi"])
+def rollback_client(request):
+    """Reuse a seeded database only while every example succeeds."""
+    with ExitStack() as stack:
+        client = None
+
+        @contextmanager
+        def example():
+            nonlocal client
+            if client is None:
+                client = stack.enter_context(client_for(request.param))
+            try:
+                yield client
+            except BaseException:
+                # Hypothesis may replay or shrink the failure in this fixture.
+                # Discard any partial write before the next example.
+                client = None
+                stack.close()
+                raise
+
+        yield example
+
+
 @settings()
-@given(st.integers(-100000,100000))
-def test_invalid_relationship_does_not_partially_write(backend, rank):
-    with client_for(backend) as client:
-        _, before = request(client, "/volumes/11/?include=pages")
+@given(st.integers(-100000, 100000))
+def test_invalid_relationship_does_not_partially_write(rollback_client, rank):
+    with rollback_client() as client:
+        status, before = request(client, "/volumes/11/?include=pages")
+        assert status == 200
+        assert before["data"]["attributes"]["rank"] == 11 % 3
+        pages_before = before["data"]["relationships"]["pages"]["data"]
+        assert [int(row["id"]) for row in pages_before] == leaves(11)
+
         status, _ = request(client, "/volumes/11/", "PATCH", {
             "type": "Volume", "id": "11", "attributes": {"rank": rank},
             "relationships": {"pages": {"data": [{"type": "Leaf", "id": "999999"}]}},
         })
-        _, after = request(client, "/volumes/11/?include=pages")
         assert status == 404
+
+        status, after = request(client, "/volumes/11/?include=pages")
+        assert status == 200
         assert after["data"]["attributes"] == before["data"]["attributes"]
-        assert after["data"]["relationships"]["pages"]["data"] == before["data"]["relationships"]["pages"]["data"]
+        assert after["data"]["relationships"]["pages"]["data"] == pages_before
+
+        status, collection = request(client, "/volumes/?sort=id&page[limit]=100")
+        assert status == 200
+        assert [(int(row["id"]), row["attributes"]["rank"]) for row in collection["data"]] == [
+            (n, n % 3) for parent in range(1, 4) for n in books(parent)
+        ]
