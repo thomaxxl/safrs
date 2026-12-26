@@ -29,6 +29,21 @@ and optional FastAPI installation. TestPyPI `3.3.0rc1` predates the following th
 - Relationship loading, scoped counts, nested include pagination and page-link fixes.
 - Expanded regression, performance, JSON:API audit and isolated fuzz tooling.
 
+## Contributors
+
+Thank you to everyone who helped improve SAFRS 3.3.0.
+
+- [@EQSTLab](https://github.com/EQSTLab) reported an issue with how the
+  experimental FastAPI adapter handles relationships.
+- [@basil-k-aji-dev](https://github.com/basil-k-aji-dev) contributed fixes for
+  [Boolean parsing](https://github.com/thomaxxl/safrs/pull/205),
+  [enum serialization](https://github.com/thomaxxl/safrs/pull/206) and
+  [descending sort on custom primary keys](https://github.com/thomaxxl/safrs/pull/207).
+- [@alejandromyto](https://github.com/alejandromyto) reported that SAFRS
+  [silently replaced invalid dates and timestamps with the current date or time](https://github.com/thomaxxl/safrs/issues/196).
+- [@thomaxxl](https://github.com/thomaxxl) implemented strict JSON:API mode
+  and atomic relationship updates across both adapters.
+
 ## Boolean writes, enum responses and descending sort
 
 - [#205](https://github.com/thomaxxl/safrs/pull/205) — For Boolean columns on both
