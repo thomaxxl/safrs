@@ -3,9 +3,10 @@
 This 3.3.0 candidate describes changes since [SAFRS 3.2.0 on PyPI](https://pypi.org/project/safrs/3.2.0/).
 See the [source inventory](docs/changes-3.2.0-to-3.3.0.md) for the corresponding changes.
 
-**Testing before publication.** Use this checkout or build a wheel from it. The earlier
-GitHub `3.3.0` tag lacks the legacy `JSONType` reader. The earlier TestPyPI build
-includes that reader but predates strict mode and optional FastAPI installation.
+**Testing before publication.** Build from the [candidate source](https://github.com/thomaxxl/safrs/tree/7935b196def5dde209bfa725b142cf3e7f23ed23)
+to test the fixes below. The original GitHub tag at `00d213a` lacks the legacy
+`JSONType` reader. TestPyPI `3.3.0` includes that reader but predates strict mode
+and optional FastAPI installation. TestPyPI `3.3.0rc1` predates the following three fixes.
 
 > **Before upgrading** — SAFRS 3.3.0 reads supported 3.2.0 `JSONType` rows
 > in place. Upgrade all readers before allowing 3.3.0 writes because 3.2.0
@@ -27,6 +28,24 @@ includes that reader but predates strict mode and optional FastAPI installation.
 - Bounded request complexity, stricter filters and safer diagnostics.
 - Relationship loading, scoped counts, nested include pagination and page-link fixes.
 - Expanded regression, performance, JSON:API audit and isolated fuzz tooling.
+
+## Boolean writes, enum responses and descending sort
+
+- [#205](https://github.com/thomaxxl/safrs/pull/205) — For Boolean columns on both
+  adapters, prefer JSON `true` and `false`. POST and PATCH also accept the strings
+  `"true"`, `"1"`, `"yes"` and `"on"` as true, and `"false"`, `"0"`, `"no"` and
+  `"off"` as false, regardless of case. Previously, any nonempty string could
+  become true. Other strings now return HTTP 400 and the write is rolled back.
+  Review existing values if clients previously sent strings for these fields.
+- [#206](https://github.com/thomaxxl/safrs/pull/206) — Flask and FastAPI serialize
+  Python enum members using their `.value`. For example, a member with value
+  `"r"` returns `"r"`, and an integer value stays a number. This fixes responses
+  that previously contained an encoder error. Bracket filters still receive text,
+  so integer-valued enums can reject a filter such as `filter[level]=3`.
+- [#207](https://github.com/thomaxxl/safrs/pull/207) — Flask now applies
+  `sort=-id` before pagination when a single primary key has a different name,
+  such as `row_no`. Collections already loaded into a Python list continue to
+  sort in memory, even when the column cannot build a SQL descending expression.
 
 ## Choose an installation
 

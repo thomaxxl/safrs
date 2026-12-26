@@ -1,6 +1,6 @@
 # Changes from PyPI 3.2.0 to the SAFRS 3.3.0 candidate
 
-This comparison covers **109 commits** from the 3.2.0 tag at `0c2af4af9d29af9b59e8f1739c529e95a27fb766` through the candidate source at `f98b29520d4168e57740d25e30605a093a410c2f`. It excludes the release notes and this inventory from the file totals. The later commit that records those two documents leaves the package unchanged.
+This comparison covers **116 commits** from the 3.2.0 tag at `0c2af4af9d29af9b59e8f1739c529e95a27fb766` through the candidate source at `7935b196def5dde209bfa725b142cf3e7f23ed23`. It excludes the release notes and this inventory from the file totals. The later commit that records those two documents leaves the package unchanged.
 
 See the [release notes](../RELEASE_NOTES.md) for behavior, installation and migration guidance.
 
@@ -15,7 +15,7 @@ The two 3.2.0 archives matched the SHA-256 digests in [PyPI metadata](https://py
 
 ## Every tracked file changed
 
-Git reports 276 paths, with 107 added, 89 modified and 80 removed. The diff contains 27,665 added lines and 35,658 deleted lines. A dash in a line count marks binary content. Permissions appear where the mode changed. Removed paths link to the 3.2.0 tree.
+Git reports 276 paths, with 107 added, 89 modified and 80 removed. The diff contains 27,777 added lines and 35,658 deleted lines. A dash in a line count marks binary content. Permissions appear where the mode changed. Removed paths link to the 3.2.0 tree.
 
 | Change | File | Added lines | Deleted lines |
 | --- | --- | ---: | ---: |
@@ -168,7 +168,7 @@ Git reports 276 paths, with 107 added, 89 modified and 80 removed. The diff cont
 | Modified (100755 → 100644) | [`safrs/_safrs_relationship.py`](../safrs/_safrs_relationship.py) | 0 | 0 |
 | Modified | [`safrs/api_doc.py`](../safrs/api_doc.py) | 67 | 4 |
 | Modified (100755 → 100644) | [`safrs/api_methods.py`](../safrs/api_methods.py) | 47 | 19 |
-| Modified (100755 → 100644) | [`safrs/attr_parse.py`](../safrs/attr_parse.py) | 15 | 27 |
+| Modified (100755 → 100644) | [`safrs/attr_parse.py`](../safrs/attr_parse.py) | 26 | 27 |
 | Added | [`safrs/authorization.py`](../safrs/authorization.py) | 1137 | 0 |
 | Modified (100755 → 100644) | [`safrs/base.py`](../safrs/base.py) | 1128 | 129 |
 | Modified (100755 → 100644) | [`safrs/config.py`](../safrs/config.py) | 33 | 6 |
@@ -183,12 +183,12 @@ Git reports 276 paths, with 107 added, 89 modified and 80 removed. The diff cont
 | Modified | [`safrs/fastapi/schemas/registry.py`](../safrs/fastapi/schemas/registry.py) | 74 | 21 |
 | Modified | [`safrs/filtering.py`](../safrs/filtering.py) | 342 | 38 |
 | Modified (100755 → 100644) | [`safrs/jabase.py`](../safrs/jabase.py) | 0 | 0 |
-| Modified (100755 → 100644) | [`safrs/json_encoder.py`](../safrs/json_encoder.py) | 1 | 1 |
+| Modified (100755 → 100644) | [`safrs/json_encoder.py`](../safrs/json_encoder.py) | 4 | 1 |
 | Modified (100755 → 100644) | [`safrs/jsonapi.py`](../safrs/jsonapi.py) | 331 | 118 |
 | Modified (100755 → 100644) | [`safrs/jsonapi_attr.py`](../safrs/jsonapi_attr.py) | 71 | 6 |
 | Modified | [`safrs/jsonapi_context.py`](../safrs/jsonapi_context.py) | 42 | 18 |
 | Modified (100755 → 100644) | [`safrs/jsonapi_filters.py`](../safrs/jsonapi_filters.py) | 159 | 46 |
-| Modified (100755 → 100644) | [`safrs/jsonapi_formatting.py`](../safrs/jsonapi_formatting.py) | 66 | 41 |
+| Modified (100755 → 100644) | [`safrs/jsonapi_formatting.py`](../safrs/jsonapi_formatting.py) | 68 | 41 |
 | Added | [`safrs/jsonapi_protocol.py`](../safrs/jsonapi_protocol.py) | 54 | 0 |
 | Modified | [`safrs/model_config.py`](../safrs/model_config.py) | 2 | 0 |
 | Added | [`safrs/query_count.py`](../safrs/query_count.py) | 56 | 0 |
@@ -260,7 +260,7 @@ Git reports 276 paths, with 107 added, 89 modified and 80 removed. The diff cont
 | Added | [`tests/performance/test_telemetry.py`](../tests/performance/test_telemetry.py) | 130 | 0 |
 | Added | [`tests/test_adapter_edge_contracts.py`](../tests/test_adapter_edge_contracts.py) | 168 | 0 |
 | Added | [`tests/test_api_doc_jabase.py`](../tests/test_api_doc_jabase.py) | 140 | 0 |
-| Added | [`tests/test_attr_parse.py`](../tests/test_attr_parse.py) | 174 | 0 |
+| Added | [`tests/test_attr_parse.py`](../tests/test_attr_parse.py) | 193 | 0 |
 | Added | [`tests/test_attribute_parsing_parity.py`](../tests/test_attribute_parsing_parity.py) | 126 | 0 |
 | Added | [`tests/test_authorization_registry.py`](../tests/test_authorization_registry.py) | 1332 | 0 |
 | Added | [`tests/test_demo_dependency_hygiene.py`](../tests/test_demo_dependency_hygiene.py) | 112 | 0 |
@@ -289,9 +289,9 @@ Git reports 276 paths, with 107 added, 89 modified and 80 removed. The diff cont
 | Added | [`tests/test_request_edge_contracts.py`](../tests/test_request_edge_contracts.py) | 331 | 0 |
 | Added | [`tests/test_rpc_runtime.py`](../tests/test_rpc_runtime.py) | 276 | 0 |
 | Added | [`tests/test_runtime_helper_coverage.py`](../tests/test_runtime_helper_coverage.py) | 231 | 0 |
-| Added | [`tests/test_schema_edge_contracts.py`](../tests/test_schema_edge_contracts.py) | 162 | 0 |
+| Added | [`tests/test_schema_edge_contracts.py`](../tests/test_schema_edge_contracts.py) | 173 | 0 |
 | Added | [`tests/test_scoped_count_plans.py`](../tests/test_scoped_count_plans.py) | 373 | 0 |
-| Added | [`tests/test_security_reassessment.py`](../tests/test_security_reassessment.py) | 410 | 0 |
+| Added | [`tests/test_security_reassessment.py`](../tests/test_security_reassessment.py) | 476 | 0 |
 | Added | [`tests/test_security_regressions.py`](../tests/test_security_regressions.py) | 1419 | 0 |
 | Added | [`tests/test_serialization_metadata.py`](../tests/test_serialization_metadata.py) | 296 | 0 |
 | Added | [`tests/test_target_authorization.py`](../tests/test_target_authorization.py) | 499 | 0 |
@@ -308,7 +308,7 @@ All 46 Python modules matched the candidate wheel and source distribution byte f
 | `safrs/_safrs_relationship.py` | `1321cf2bba24a031d33f0f6bb2a63aecc40a1b09a012ef571336c9e0676664d3` | `1321cf2bba24a031d33f0f6bb2a63aecc40a1b09a012ef571336c9e0676664d3` |
 | `safrs/api_doc.py` | `53d8db67d2479b46cd7b660ae43022518d3659e0f851640a8d4ccfabdccaa94e` | `341b8679ee356b050377a41ea791cc1aa89dbc5715bdb09e063deeeb2d6b2674` |
 | `safrs/api_methods.py` | `ee8d14e945ca8e809e2ca6e285b4cf5fdbc607be061ada7f7f6879e0c7f1da79` | `dfcb4f9070f50b660abcd2227e307012342769c0363db2da9cc3b4a4a37580ed` |
-| `safrs/attr_parse.py` | `62d1f29a795cbcea07b35aeb075880c64a96683567b2a03abc55b66d29f854f3` | `0eac94186d8251b01ed265e298fe13b1746fbc64a02093271e3d436acc388b2d` |
+| `safrs/attr_parse.py` | `62d1f29a795cbcea07b35aeb075880c64a96683567b2a03abc55b66d29f854f3` | `e4bf50b33bbd9913b724bf339f010bc1aa4d959d5c19eb6bb0b1b6b5d682978f` |
 | `safrs/authorization.py` | New | `a575bc315bc827d5280d5f31736f35315ee043fdb704c85f76270bef91d79c81` |
 | `safrs/base.py` | `b48e2f557907425ff3cbd34565bfe9194027ec80915f6c1120a6acd28edbd5ab` | `1957c664fe1be9dd1927acf5722a1bb80a40359c915a5fcf8950be561fd05869` |
 | `safrs/config.py` | `7babc1eea24d7144c88f489d3f41a9be64857559381ddf9fee37c770b8ad426a` | `62ddb6daca886d843841a3130edf551010dd91e6d7c2d021546b6fd082d9c003` |
@@ -328,12 +328,12 @@ All 46 Python modules matched the candidate wheel and source distribution byte f
 | `safrs/fastapi/schemas/registry.py` | `58fe3f4a0b2766047e9ab184fa82dcb6791e26a72884efe15484a95ab626a8ee` | `84809dcfceb0c21f8eb9b4f8d7f7361f5eeac8344a75d853357e6fda3c69f4f0` |
 | `safrs/filtering.py` | `206f1c3eceb1f74f17b19a589aac1e83db2b1a301fa71ba9116e3767de0c5c88` | `3915a4901e5e37ee716332d77fe18e53d0d1adc8623887df394b59652101870f` |
 | `safrs/jabase.py` | `d4c897ff1abe2d603d6f71560ba36c3b0037099a42bed83b931d6b37e39666b8` | `d4c897ff1abe2d603d6f71560ba36c3b0037099a42bed83b931d6b37e39666b8` |
-| `safrs/json_encoder.py` | `f780231e5666c6dc37db69af3ad1348b63f36f25f67a50b9d0c3444225d6eb27` | `55e54a8aa323d78618322877ca527cb706246ac791ddb5f3d844c6eef39f310d` |
+| `safrs/json_encoder.py` | `f780231e5666c6dc37db69af3ad1348b63f36f25f67a50b9d0c3444225d6eb27` | `357895ee9249d98b0781eec5af25ecc51d0ba4f735910c7db66563f5f7bf9845` |
 | `safrs/jsonapi.py` | `6202ce35d9a83e04e13a3f2001036d1a44f88d4385b1fb41a03e93da8762267c` | `1d1a33bd692d82594676b5d9955944c94d0bdf4eb19b82760289165895253852` |
 | `safrs/jsonapi_attr.py` | `89bc68fe016f2b259fa6c6cdf6901d06b43f20c0fa8488d91e32a159f9a0b428` | `5be5a5fad478dfc125c1d1a698ea2863b3b53fe6cbbec80a170cbf8d827cd7eb` |
 | `safrs/jsonapi_context.py` | `07a562e6cc1b6cfb685889a288018dba62cfb2e29744f955d86538806bb1e445` | `022fd3bfa8ad265991980c0283cd03766181d6067a32e7798e1d7209e49242e5` |
 | `safrs/jsonapi_filters.py` | `7f849c5ba51d18f095f04904109574979b382fda9447873e1b5228bf7b38feca` | `47f8845334ea5786559bedbc1df75d09814ef7d04fc529c2cfaed57e8b1c0d9c` |
-| `safrs/jsonapi_formatting.py` | `148a2c9588f9fb199dbdbe9c9b92ea7f02d3790996656c0ee1e45509198ba6f5` | `e76d5183cdaea78a16b240a62bbc6cef294625d6223cd733840893acfcb01c45` |
+| `safrs/jsonapi_formatting.py` | `148a2c9588f9fb199dbdbe9c9b92ea7f02d3790996656c0ee1e45509198ba6f5` | `d9e5b29e4b9f531a494863c4da49d38a8ffd029974710d5284927a0b4ca3a851` |
 | `safrs/jsonapi_protocol.py` | New | `cedbf80a2567108b0824767e11d8f77343c9a8ee4be7a8139eb5ea9e669a0ce1` |
 | `safrs/model_config.py` | `67e0221953ba40def54a5a0b5f1a9403547ee627abb176acaa76a9afc3ff004c` | `876470a894cb3cdaf7ffe2c2917894033d62c929e186662942c40123a60ed313` |
 | `safrs/query_count.py` | New | `1b00120462262b0190010d222a3318d4ae351f521aba32d025d8cf4913eba68a` |
@@ -351,14 +351,21 @@ All 46 Python modules matched the candidate wheel and source distribution byte f
 
 ## All commits after 3.2.0
 
-The list includes merge commits, newest first. Commit subjects describe intermediate changes. See the [release notes](../RELEASE_NOTES.md) for the resulting behavior. GitHub links for local commits become available after the branch is pushed.
+The list includes merge commits, newest first. Commit subjects describe intermediate changes. See the [release notes](../RELEASE_NOTES.md) for the resulting behavior.
 
+- [`7935b19`](https://github.com/thomaxxl/safrs/commit/7935b196def5dde209bfa725b142cf3e7f23ed23) Merge PR #207: sort custom primary keys descending and preserve in-memory sorting
+- [`f7c05c2`](https://github.com/thomaxxl/safrs/commit/f7c05c2f72fb8f9a3444f449b4a681191b7d080c) Merge PR #206: serialize Python enum values
+- [`1a5f201`](https://github.com/thomaxxl/safrs/commit/1a5f201af07c03c52b95693fa041e7e684cfe5e0) Merge PR #205: parse boolean strings on resource writes
+- [`731e310`](https://github.com/thomaxxl/safrs/commit/731e3102f31002be2296f1d158e47eb8628aed8f) Update 3.3.0 migration notes and regenerate the 3.2.0 source inventory
 - [`f98b295`](https://github.com/thomaxxl/safrs/commit/f98b29520d4168e57740d25e30605a093a410c2f) Guide Flask and FastAPI users through 3.3 installation and relationship updates
 - [`22481ed`](https://github.com/thomaxxl/safrs/commit/22481edd989b4e57995f6f45735fa31a4c535d52) Verify both JSON:API modes and distribution installs in CI and refresh CodeQL and npm checks
 - [`2650895`](https://github.com/thomaxxl/safrs/commit/26508952865f2c4a52bc3f0830b397a77395e0ae) Remove generated docs and external verifier shims from source control and refresh the API reference
 - [`66ddc3c`](https://github.com/thomaxxl/safrs/commit/66ddc3cff7d2df23c67f11d106264d99a9777b4d) Consolidate 3.3.0 package metadata and define working test and development extras
 - [`369c37a`](https://github.com/thomaxxl/safrs/commit/369c37a663ed50359e8e1fab1c5ef15d8056e0d4) Install SAFRS 3.3.0 in the playbook and explain mode-specific relationship updates
 - [`72ca968`](https://github.com/thomaxxl/safrs/commit/72ca9686df7a4005f164953f4a5775f5c1dde852) Build Northwind from the local FastAPI package and exercise the bundled demos
+- [`20c05df`](https://github.com/thomaxxl/safrs/commit/20c05df1caf8959bf83374f19aca0da8b5265aa2) Apply descending order for sort on a non id primary key
+- [`658f80e`](https://github.com/thomaxxl/safrs/commit/658f80ed4104d2e4d5cbf74face5f100a3ca646c) Encode Enum column values as their value
+- [`39e3d49`](https://github.com/thomaxxl/safrs/commit/39e3d49ee2499ae1cbbcf1d369b3233d0b39036f) Parse boolean attribute strings instead of using bool()
 - [`d90f15e`](https://github.com/thomaxxl/safrs/commit/d90f15e8e580c835dbaed791bf2809aa64a66f8f) Merge optional FastAPI installation and playbook error handling for 3.3.0
 - [`b58f922`](https://github.com/thomaxxl/safrs/commit/b58f92202c4c8ee357d57994f163d226ca0beef5) Merge PR #202 to update the FastAPI demo frontend dependencies
 - [`32f9931`](https://github.com/thomaxxl/safrs/commit/32f993189f395a09587410df7d74c72eadf37dcb) Merge opt-in JSON:API 1.2 compliance while preserving atomic PATCH checks
@@ -467,7 +474,7 @@ The list includes merge commits, newest first. Commit subjects describe intermed
 
 ```sh
 base=0c2af4af9d29af9b59e8f1739c529e95a27fb766
-candidate=f98b29520d4168e57740d25e30605a093a410c2f
+candidate=7935b196def5dde209bfa725b142cf3e7f23ed23
 git diff --no-renames --shortstat "$base" "$candidate" -- . ':(exclude)RELEASE_NOTES.md' ':(exclude)docs/changes-3.2.0-to-3.3.0.md'
 git diff --no-renames --name-status "$base" "$candidate" -- . ':(exclude)RELEASE_NOTES.md' ':(exclude)docs/changes-3.2.0-to-3.3.0.md'
 git diff --no-renames --numstat "$base" "$candidate" -- . ':(exclude)RELEASE_NOTES.md' ':(exclude)docs/changes-3.2.0-to-3.3.0.md'
