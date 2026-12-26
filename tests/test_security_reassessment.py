@@ -161,6 +161,72 @@ def test_sort_rejects_class_and_row_protected_fields() -> None:
     assert client.get(collection, query_string={"sort": "-secret"}).status_code == 400
 
 
+def test_descending_id_sort_uses_a_differently_named_primary_key() -> None:
+    db = SQLAlchemy()
+
+    class NumberedRow(SAFRSBase, db.Model):
+        __tablename__ = "security_reassessment_numbered_rows"
+
+        row_no = db.Column(db.Integer, primary_key=True)
+        label = db.Column(db.String)
+
+    app = Flask(__name__)
+    app.config.update(SQLALCHEMY_DATABASE_URI="sqlite://", TESTING=True)
+    db.init_app(app)
+    with app.app_context():
+        db.create_all()
+        db.session.add_all([NumberedRow(row_no=number, label=str(number)) for number in (1, 2, 3)])
+        db.session.commit()
+        api = SafrsApi(app, host="localhost", swaggerui_blueprint=False, app_db=db)
+        api.expose_object(NumberedRow)
+
+    client = app.test_client()
+    collection = f"/{NumberedRow._s_collection_name}/"
+    ascending = client.get(collection, query_string={"sort": "id"}).get_json()
+    descending = client.get(collection, query_string={"sort": "-id"}).get_json()
+    assert [item["id"] for item in ascending["data"]] == ["1", "2", "3"]
+    assert [item["id"] for item in descending["data"]] == ["3", "2", "1"]
+
+
+def test_descending_id_sort_for_materialized_rows_skips_sql_comparator() -> None:
+    db = SQLAlchemy()
+
+    class ListSortedKey(db.TypeDecorator):
+        impl = db.Integer
+        cache_ok = True
+
+        @property
+        def python_type(self) -> type[int]:
+            return int
+
+        class comparator_factory(db.Integer.Comparator):
+            def desc(self) -> Any:
+                raise NotImplementedError("This key supports Python sorting only")
+
+    class MaterializedRow(SAFRSBase, db.Model):
+        __tablename__ = "security_reassessment_list_rows"
+        row_no = db.Column(ListSortedKey, primary_key=True)
+
+        @classmethod
+        def _s_get(cls, *args: Any, **kwargs: Any) -> list[Any]:
+            return db.session.query(cls).all()
+
+    app = Flask(__name__)
+    app.config.update(SQLALCHEMY_DATABASE_URI="sqlite://", TESTING=True)
+    db.init_app(app)
+    with app.app_context():
+        db.create_all()
+        db.session.add_all(MaterializedRow(row_no=n) for n in (3, 1, 2))
+        db.session.commit()
+        api = SafrsApi(app, host="localhost", swaggerui_blueprint=False, app_db=db)
+        api.expose_object(MaterializedRow)
+
+    collection = f"/{MaterializedRow._s_collection_name}/"
+    response = app.test_client().get(collection, query_string={"sort": "-id"})
+    assert response.status_code == 200
+    assert [row["id"] for row in response.get_json()["data"]] == ["3", "2", "1"]
+
+
 def test_custom_filters_require_and_enforce_declared_read_fields() -> None:
     db = SQLAlchemy()
 
