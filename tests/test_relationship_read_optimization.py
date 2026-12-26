@@ -147,20 +147,34 @@ def seed(engine):
 
 @pytest.fixture(scope="module", params=["flask", "fastapi"])
 def read_harness(request):
+    with make_read_harness(request.param) as harness:
+        yield harness
+
+
+@pytest.fixture(scope="module", params=[
+    ("flask", "strict"), ("fastapi", "strict"), ("flask", "legacy"), ("fastapi", "legacy"),
+], ids=["flask-strict", "fastapi-strict", "flask-legacy", "fastapi-legacy"])
+def count_harness(request):
+    with make_read_harness(*request.param) as harness:
+        yield harness
+
+
+@contextmanager
+def make_read_harness(backend, mode=None):
     with pytest.MonkeyPatch.context() as monkeypatch:
         monkeypatch.setattr(safrs, "DB", safrs.DB)
         monkeypatch.setattr(safrs.SAFRS, "DEFAULT_INCLUDED", "")
         monkeypatch.setattr(safrs.SAFRS, "OPTIMIZED_LOADING", True)
         monkeypatch.setattr(safrs.SAFRS, "DYNAMIC_INCLUDE_BATCHING", True)
         monkeypatch.setattr(safrs.SAFRS, "RELATIONSHIP_LOAD_STRATEGY", "joined")
-        if request.param == "flask":
+        if backend == "flask":
             app = Flask(__name__)
             app.config.update(SQLALCHEMY_DATABASE_URI="sqlite://", TESTING=True, DEFAULT_INCLUDED="")
             db.init_app(app)
             with app.app_context():
                 engine = db.engine
                 seed(engine)
-                api = SafrsApi(app, app_db=db, swaggerui_blueprint=False)
+                api = SafrsApi(app, app_db=db, swaggerui_blueprint=False, jsonapi_mode=mode)
                 for model in MODELS:
                     api.expose_object(model)
             harness = ReadHarness("flask", engine, db, app, api, app.test_client())
@@ -178,7 +192,7 @@ def read_harness(request):
             database = SimpleNamespace(session=scoped_session(sessionmaker(bind=engine), scopefunc=lambda: 1), Model=db.Model)
             seed(engine)
             app = FastAPI()
-            api = SafrsFastAPI(app, app_db=database)
+            api = SafrsFastAPI(app, app_db=database, jsonapi_mode=mode)
             for model in MODELS:
                 api.expose_object(model)
             try:
@@ -221,19 +235,59 @@ def test_sql_relationship_page_preserves_legacy_document(read_harness, monkeypat
     assert candidate == legacy
 
 
-def test_scope_is_applied_before_relationship_count_and_page(read_harness, monkeypatch):
+def test_scope_is_applied_before_relationship_count_and_page(count_harness, monkeypatch):
     def scope(cls, query):
         return query.filter(cls.id % 2 == 0) if hasattr(query, "filter") else [item for item in query if item.id % 2 == 0]
     monkeypatch.setattr(ReadChild, "_s_query_scope", classmethod(scope))
-    doc, sql, loads = read_harness.get("/read_opt_parent/1/children", {"page[limit]": 3, "sort": "id"})
+    doc, sql, loads = count_harness.get("/read_opt_parent/1/children", {"page[limit]": 3, "sort": "id"})
     assert [row["id"] for row in doc["data"]] == ["2", "4", "6"]
-    if read_harness.backend == "fastapi":
-        # The page contains three of the 250 even IDs in this parent's scope.
-        assert doc["meta"]["total"] == doc["meta"]["count"] == 250
-    else:
-        assert doc["meta"]["total"] == 3  # Existing Flask formatter.
+    # Only legacy Flask reports page length for ordinary list relationships.
+    legacy_list = count_harness.backend == "flask" and count_harness.api.jsonapi_mode == "legacy"
+    assert doc["meta"]["total"] == doc["meta"]["count"] == (3 if legacy_list else 250)
     assert len(sql) == 3
     assert len(loads) == 4
+
+
+@pytest.mark.parametrize("materialized", [False, True], ids=["sql", "list"])
+def test_relationship_page_counts(count_harness, materialized, monkeypatch):
+    """The same filtered membership drives the links and the strict total."""
+    harness = count_harness
+    strict = harness.api.jsonapi_mode == "strict"
+    if materialized:
+        module = "safrs.jsonapi" if harness.backend == "flask" else "safrs.fastapi.api"
+        monkeypatch.setattr(module + ".relationship_query", lambda parent, rel: None)
+    paths = ["/read_opt_parent/2/children"]
+    if strict:
+        paths.append("/read_opt_parent/2/relationships/children")
+    # Parent 2 has seven children. The filter also matches 500 unrelated rows.
+    params = {"filter": json.dumps({"name": "id", "op": "le", "val": 1005}),
+              "sort": "id", "page[limit]": 3}
+    for path in paths:
+        for offset, expected in [(0, ["1001", "1002", "1003"]), (3, ["1004", "1005"]), (6, [])]:
+            doc, _, _ = harness.get(path, {**params, "page[offset]": offset})
+            assert [row["id"] for row in doc["data"]] == expected
+            if "/relationships/" in path:
+                assert all(set(row) == {"type", "id"} for row in doc["data"])
+            total = len(expected) if harness.backend == "flask" and not strict else 5
+            assert doc["meta"]["count"] == doc["meta"]["total"] == total
+            assert doc["meta"]["limit"] == 3
+            assert ("next" in doc["links"]) == (offset == 0)
+            if offset == 0:
+                assert "page[offset]=3" in doc["links"]["last"]
+
+
+def test_dynamic_relationship_page_counts(count_harness):
+    path = "/read_opt_parent/2/dynamic_children"
+    doc, _, _ = count_harness.get(path, {"page[limit]": 3})
+    assert len(doc["data"]) == 3
+    assert doc["meta"]["count"] == doc["meta"]["total"] == 7
+    doc, _, _ = count_harness.get(path, {
+        "filter": json.dumps({"name": "id", "op": "le", "val": 1005}),
+        "page[offset]": 3, "page[limit]": 3, "sort": "id",
+    })
+    assert [row["id"] for row in doc["data"]] == ["1004", "1005"]
+    assert doc["meta"]["count"] == doc["meta"]["total"] == 5
+    assert "next" not in doc["links"]
 
 
 def test_relationship_json_filter_cannot_escape_parent(read_harness):

@@ -88,7 +88,7 @@ from .responses import JSONAPIResponse
 from .authorization import AuthorizationContext, current_authorization
 from safrs.request import validate_json_payload
 from safrs.runtime import bind_db, get_db, reset_db, set_db
-from safrs.relationship_read import relationship_query
+from safrs.relationship_read import intersect_relationship_query, relationship_query
 from safrs.authorization import (
     apply_authorization_scope,
     begin_current_protected_write,
@@ -3275,7 +3275,7 @@ class SafrsFastAPI:
                     # Keep it inside this relationship's actual membership.
                     if request.query_params.get("filter") is not None and query_or_items is not rel_value:
                         if self._is_query_like(query_or_items) and self._is_query_like(rel_value):
-                            query_or_items = cast(Any, rel_value).intersect(query_or_items)
+                            query_or_items = intersect_relationship_query(rel_value, query_or_items)
                         else:
                             members = {id(item) for item in self._coerce_items(rel_value)}
                             query_or_items = [item for item in self._coerce_items(query_or_items) if id(item) in members]

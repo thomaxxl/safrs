@@ -59,6 +59,21 @@ def relationship_query(parent: Any, relationship: Any) -> Any:
     return query
 
 
+def intersect_relationship_query(members: Any, filtered: Any) -> Any:
+    """Keep the parent constraint when applying a model-wide filter."""
+    # Dynamic loaders can add a default ORDER BY. SQLite rejects it inside
+    # INTERSECT, even in a count. Only the outer sort orders the page. Leave
+    # bounded queries alone since their ordering can affect membership.
+    if (
+        isinstance(members, Query)
+        and members._order_by_clauses
+        and members._limit_clause is None
+        and members._offset_clause is None
+    ):
+        members = members.order_by(None)
+    return members.intersect(filtered)
+
+
 def filter_materialized_relationship(relation: Any) -> Any:
     """Batch ordinary homogeneous lists, retaining custom filter call semantics."""
     from inspect import getattr_static

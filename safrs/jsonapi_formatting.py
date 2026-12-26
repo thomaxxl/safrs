@@ -16,7 +16,7 @@ from .errors import ValidationError, GenericError
 from .filtering import get_filterable_attribute, has_custom_instance_permission_check
 from .config import get_config, get_request_param
 from .jsonapi_context import maybe_jsonapi_context
-from .relationship_read import filter_materialized_relationship, prepare_relationship_batches
+from .relationship_read import filter_materialized_relationship, intersect_relationship_query, prepare_relationship_batches
 from .query_count import count_query_rows
 
 
@@ -60,7 +60,7 @@ def jsonapi_filter_query(object_query: Any, safrs_object: Any) -> Any:
     if isinstance(filter_query, list):
         allowed = {id(item) for item in filter_query}
         return [item for item in object_query.all() if id(item) in allowed]
-    result = object_query.intersect(filter_query)
+    result = intersect_relationship_query(object_query, filter_query)
     return safrs_object._s_query_scope(result)
 
 
