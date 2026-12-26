@@ -178,29 +178,40 @@ def rollback_client(request):
         yield example
 
 
+def _read_rollback_data(client, path):
+    status, doc = request(client, path)
+    if status != 200:
+        raise AssertionError(f"GET {path} returned {status}, expected 200")
+    return doc["data"]
+
+
 @settings()
 @given(st.integers(-100000, 100000))
 def test_invalid_relationship_does_not_partially_write(rollback_client, rank):
     with rollback_client() as client:
-        status, before = request(client, "/volumes/11/?include=pages")
-        assert status == 200
-        assert before["data"]["attributes"]["rank"] == 11 % 3
-        pages_before = before["data"]["relationships"]["pages"]["data"]
-        assert [int(row["id"]) for row in pages_before] == leaves(11)
+        path = "/volumes/11/?include=pages"
+        before = _read_rollback_data(client, path)
+        if before["attributes"]["rank"] != 11 % 3:
+            raise AssertionError(f"Unexpected initial rank for volume 11: {before['attributes']['rank']}")
+        pages_before = before["relationships"]["pages"]["data"]
+        if [int(row["id"]) for row in pages_before] != leaves(11):
+            raise AssertionError(f"Unexpected initial pages for volume 11: {pages_before!r}")
 
         status, _ = request(client, "/volumes/11/", "PATCH", {
             "type": "Volume", "id": "11", "attributes": {"rank": rank},
             "relationships": {"pages": {"data": [{"type": "Leaf", "id": "999999"}]}},
         })
-        assert status == 404
+        if status != 404:
+            raise AssertionError(f"PATCH with a missing page returned {status}, expected 404")
 
-        status, after = request(client, "/volumes/11/?include=pages")
-        assert status == 200
-        assert after["data"]["attributes"] == before["data"]["attributes"]
-        assert after["data"]["relationships"]["pages"]["data"] == pages_before
+        after = _read_rollback_data(client, path)
+        if after["attributes"] != before["attributes"]:
+            raise AssertionError(f"Rejected PATCH changed volume attributes to {after['attributes']!r}")
+        if after["relationships"]["pages"]["data"] != pages_before:
+            raise AssertionError("Rejected PATCH changed volume 11's page linkage")
 
-        status, collection = request(client, "/volumes/?sort=id&page[limit]=100")
-        assert status == 200
-        assert [(int(row["id"]), row["attributes"]["rank"]) for row in collection["data"]] == [
-            (n, n % 3) for parent in range(1, 4) for n in books(parent)
-        ]
+        collection = _read_rollback_data(client, "/volumes/?sort=id&page[limit]=100")
+        actual = [(int(row["id"]), row["attributes"]["rank"]) for row in collection]
+        expected = [(n, n % 3) for parent in range(1, 4) for n in books(parent)]
+        if actual != expected:
+            raise AssertionError(f"Unexpected volume IDs or ranks after rejected PATCH: {actual!r}")
