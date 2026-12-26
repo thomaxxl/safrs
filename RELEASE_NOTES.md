@@ -287,9 +287,13 @@ unchanged bytes after reads, and UTF-8 JSON on explicit updates.
 
 ## Pagination, relationships and performance
 
-- Counts use the filtered/scoped result instead of model-wide totals. FastAPI
-  related `meta.count` and `meta.total` describe the filtered collection; use
-  `len(data)` for page size.
+- In strict mode both adapters report the full filtered, authorized membership
+  in `meta.count` and `meta.total` for related records and relationship identifiers,
+  even on an empty page. Use `len(data)` for the number of records on the page.
+  Legacy Flask retains page-length metadata for ordinary list relationships.
+  Dynamic relationships and FastAPI continue to report the full total.
+- Fix SQLite pagination of ordered dynamic relationships by keeping loader
+  ordering out of the membership intersection used to count and fetch pages.
 - Fix first/previous/next/last links, exact page-boundary behavior, URL encoding
   and preservation of query options. Following a numbered-page link uses
   offset/limit. Related links retain their parent relationship URL.

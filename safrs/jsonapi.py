@@ -873,10 +873,11 @@ class SAFRSRestRelationshipAPI(Resource):
         meta = {}
         data = None
 
-        identifiers = strict_jsonapi() and request.url_rule.rule.endswith("/relationships/" + self.rel_name)
+        strict = strict_jsonapi()
+        identifiers = strict and request.url_rule.rule.endswith("/relationships/" + self.rel_name)
         relationship_url = request.path if identifiers else url_for(request.endpoint, **request.view_args)
         if relation is None:
-            if not strict_jsonapi():
+            if not strict:
                 return "Not Found", HTTPStatus.NOT_FOUND
             if child_id:
                 raise NotFoundError()
@@ -901,26 +902,25 @@ class SAFRSRestRelationshipAPI(Resource):
             else:
                 _safrs_base.run_instance_access_check(self.target, child, "read")
                 links = {"self": request.url, "related": child._s_url}
-        elif isinstance(relation, sqlalchemy.orm.collections.InstrumentedList):
-            instances = jsonapi_filter_list(relation)
-            instances = _safrs_base.authorize_collection_before_metadata(self.target, instances)
-            instances = jsonapi_sort(instances, self.target)
-            links, data, count = paginate(
-                instances, self.target, relationship_url=relationship_url
-            )
-            count = len(data)
         else:
-            # lazy='dynamic' relationships
-            instances = jsonapi_filter_query(relation, self.target)
+            materialized = isinstance(relation, sqlalchemy.orm.collections.InstrumentedList)
+            if materialized:
+                instances = jsonapi_filter_list(relation)
+            else:
+                instances = jsonapi_filter_query(relation, self.target)
             instances = _safrs_base.authorize_collection_before_metadata(self.target, instances)
             instances = jsonapi_sort(instances, self.target)
             links, data, count = paginate(
                 instances, self.target, relationship_url=relationship_url
             )
-            # Preserve the existing Flask list relationship metadata contract.
-            if (
-                getattr(self.relationship, "lazy", None) in {"select", "joined", "selectin", "subquery"}
-                and not _safrs_base.current_model_is_registered(self.target)
+            # Strict responses use the same scoped total as the pagination links.
+            # Legacy Flask reports page length even for SQL-optimized list reads.
+            if not strict and (
+                materialized
+                or (
+                    getattr(self.relationship, "lazy", None) in {"select", "joined", "selectin", "subquery"}
+                    and not _safrs_base.current_model_is_registered(self.target)
+                )
             ):
                 count = len(data)
 
