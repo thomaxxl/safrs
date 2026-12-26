@@ -1,5 +1,6 @@
 """Schema and identifier contracts for non-default SQLAlchemy models."""
 import datetime as dt
+import enum
 import json
 from types import SimpleNamespace
 from uuid import UUID
@@ -75,6 +76,16 @@ def test_encoding_fallbacks_preserve_empty_and_temporal_values(schema_context):
     assert encode(dt.timedelta(seconds=1)) == (True, "0:00:01")
     success, values = encode({0, 1})
     assert success and sorted(values) == [0, 1]
+
+
+def test_enum_values_encode_as_their_value():
+    class Color(enum.Enum):
+        RED = "r"
+        COUNT = 3
+
+    encode = _SAFRSJSONEncoder._encode_primitive
+    assert encode(Color.RED) == (True, "r")
+    assert encode(Color.COUNT) == (True, 3)
 
 
 def test_unsupported_identity_type_cannot_register_but_docs_can_be_generated():

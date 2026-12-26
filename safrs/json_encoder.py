@@ -2,6 +2,7 @@
 
 import datetime
 import decimal
+import enum
 import json
 from flask.json.provider import DefaultJSONProvider
 from sqlalchemy.ext.declarative import DeclarativeMeta
@@ -72,6 +73,8 @@ class _SAFRSJSONEncoder:
             return True, obj.isoformat(" ")
         if isinstance(obj, (datetime.date, datetime.time)):
             return True, obj.isoformat()
+        if isinstance(obj, enum.Enum):
+            return True, obj.value
         if isinstance(obj, set):
             return True, list(obj)
         if isinstance(obj, UUID):  # pragma: no cover
