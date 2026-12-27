@@ -22,6 +22,23 @@ process to keep its SQLAlchemy listeners isolated.
 See the [fuzz profiles](../fuzz/README.md) for longer campaigns and the
 [playbook quickstart](../safrs_playbook/docs/quickstart.md) for browser tests.
 
+## Docker integration tests
+
+[safrs-example](https://github.com/thomaxxl/safrs-example/tree/feature/local-docker-tests#readme)
+tests Flask and FastAPI with disposable PostgreSQL and SQLite databases.
+See its README for Docker and Python 3.12 requirements and coverage reports.
+
+From the SAFRS repository root, clone the suite once into a sibling directory.
+Set `SAFRS_SOURCE` to test your working tree, including uncommitted changes.
+
+```sh
+git clone --branch feature/local-docker-tests https://github.com/thomaxxl/safrs-example.git ../safrs-example
+SAFRS_SOURCE="$PWD" ../safrs-example/run.sh --docker-context default all
+```
+
+Replace `default` with your Docker context if needed. The `all` command includes
+core, performance and LogicBank tests. Run fuzz tests separately.
+
 ## Verify the package
 
 Build from a clean checkout into an empty directory. The default build creates
