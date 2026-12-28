@@ -25,7 +25,7 @@ be public. Apply access policies before serving requests.
 
 .. py:class:: safrs.fastapi.SafrsFastAPI
 
-   Experimental FastAPI adapter. Pass a synchronous session factory to
+   FastAPI adapter. Pass a synchronous session factory to
    give each request its own SQLAlchemy session.
 
    .. code-block:: python

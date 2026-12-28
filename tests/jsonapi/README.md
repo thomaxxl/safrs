@@ -1,6 +1,6 @@
 # SAFRS against JSON:API 1.2
 
-The [1.2 specification](https://jsonapi.org/format/1.2/#status) is a working draft. This comparison uses the text retrieved 2026-12-23 and the SAFRS 3.3.0 candidate. Both adapters return `jsonapi.version = "1.0"`. The version string itself is not counted as a failure. The [version member](https://jsonapi.org/format/1.2/#document-jsonapi-object) describes the implementation's highest supported version.
+The [1.2 specification](https://jsonapi.org/format/1.2/#status) is a working draft. This comparison uses the text retrieved 2026-12-23 and [SAFRS 3.3.0](https://pypi.org/project/safrs/3.3.0/). Both adapters return `jsonapi.version = "1.0"`. The version string itself is not counted as a failure. The [version member](https://jsonapi.org/format/1.2/#document-jsonapi-object) describes the implementation's highest supported version.
 
 ## Choose a mode
 

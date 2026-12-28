@@ -9,9 +9,9 @@
 
 Expose SQLAlchemy models as JSON:API resources and generate API documentation with minimal boilerplate.
 
-SAFRS includes the Flask adapter by default. The experimental FastAPI adapter is available through the `fastapi` extra.
+[SAFRS 3.3.0 is available on PyPI](https://pypi.org/project/safrs/3.3.0/). The default install includes Flask. Install `safrs[fastapi]` to use FastAPI or both adapters.
 
-[Try the live demo](https://safrs.pythonanywhere.com/docs) or read the [3.3.0 release notes](https://github.com/thomaxxl/safrs/blob/master/RELEASE_NOTES.md).
+[Try the live demo](https://safrs.pythonanywhere.com/docs) or read the [3.3.0 release notes](https://github.com/thomaxxl/safrs/releases/tag/3.3.0).
 
 **Upgrading from 3.2?** Review the [upgrade guide](https://github.com/thomaxxl/safrs/wiki/Upgrading-to-3-3).
 If you store values with SAFRS `JSONType`, upgrade all readers before allowing new writes.
@@ -43,8 +43,8 @@ Try `$safrs-api-design Review how my app updates project members without losing 
 
 ## Install
 
-Use Python 3.10 or later. The PyPI commands install the published release.
-To try 3.3.0 before publication, use the editable commands from this checkout.
+Use Python 3.10 or later. Install from PyPI in your application's virtual environment.
+For an editable install, run the checkout command from the repository root.
 
 | Application | Install from PyPI | Editable install from a checkout |
 | --- | --- | --- |

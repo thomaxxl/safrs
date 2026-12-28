@@ -1,12 +1,8 @@
 # SAFRS 3.3.0 release notes
 
-This 3.3.0 candidate describes changes since [SAFRS 3.2.0 on PyPI](https://pypi.org/project/safrs/3.2.0/).
-See the [source inventory](docs/changes-3.2.0-to-3.3.0.md) for the corresponding changes.
-
-**Testing before publication.** Build from the [candidate source](https://github.com/thomaxxl/safrs/tree/7935b196def5dde209bfa725b142cf3e7f23ed23)
-to test the fixes below. The original GitHub tag at `00d213a` lacks the legacy
-`JSONType` reader. TestPyPI `3.3.0` includes that reader but predates strict mode
-and optional FastAPI installation. TestPyPI `3.3.0rc1` predates the following three fixes.
+[SAFRS 3.3.0](https://pypi.org/project/safrs/3.3.0/) was published on PyPI on
+December 28, 2026. See the [tagged source](https://github.com/thomaxxl/safrs/tree/15beff88b534e4c40442eb95a1ce5d691dbf259e)
+and the [changes since 3.2.0](docs/changes-3.2.0-to-3.3.0.md).
 
 > **Before upgrading** — SAFRS 3.3.0 reads supported 3.2.0 `JSONType` rows
 > in place. Upgrade all readers before allowing 3.3.0 writes because 3.2.0
@@ -34,7 +30,7 @@ and optional FastAPI installation. TestPyPI `3.3.0rc1` predates the following th
 Thank you to everyone who helped improve SAFRS 3.3.0.
 
 - [@EQSTLab](https://github.com/EQSTLab) reported an issue with how the
-  experimental FastAPI adapter handles relationships.
+  FastAPI adapter handles relationships.
 - [@basil-k-aji-dev](https://github.com/basil-k-aji-dev) contributed fixes for
   [Boolean parsing](https://github.com/thomaxxl/safrs/pull/205),
   [enum serialization](https://github.com/thomaxxl/safrs/pull/206) and
@@ -64,10 +60,10 @@ Thank you to everyone who helped improve SAFRS 3.3.0.
 
 ## Choose an installation
 
-| Application | PyPI after publication | Editable checkout |
-| --- | --- | --- |
-| Flask | `python -m pip install safrs` | `python -m pip install -e .` |
-| FastAPI or both adapters | `python -m pip install "safrs[fastapi]"` | `python -m pip install -e ".[fastapi]"` |
+| Application | Install 3.3.0 from PyPI |
+| --- | --- |
+| Flask | `python -m pip install "safrs==3.3.0"` |
+| FastAPI or both adapters | `python -m pip install "safrs[fastapi]==3.3.0"` |
 
 **Upgrading a FastAPI application** — replace `safrs` with `safrs[fastapi]` in your
 dependency declarations, keeping the desired version constraint after the extra.
@@ -287,7 +283,8 @@ unchanged bytes after reads, and UTF-8 JSON on explicit updates.
 
 ## Pagination, relationships and performance
 
-- In strict mode both adapters report the full filtered, authorized membership
+- [#208](https://github.com/thomaxxl/safrs/pull/208) — In strict mode both
+  adapters report the full filtered, authorized membership
   in `meta.count` and `meta.total` for related records and relationship identifiers,
   even on an empty page. Use `len(data)` for the number of records on the page.
   Legacy Flask retains page-length metadata for ordinary list relationships.
@@ -366,6 +363,9 @@ requirement `>=3.10,<4`.
   The `dev` extra also includes build, documentation and lint tools.
 - [Tests](tests/Readme.md) cover both adapters, request isolation, permissions,
   data upgrades, query budgets and [stateful fuzzing](fuzz/README.md).
-- FastAPI remains experimental. Structurally invalid bodies may return 422 on
-  FastAPI and 400 on Flask. In legacy mode, handling of unknown sort fields and
+- [#209](https://github.com/thomaxxl/safrs/pull/209) adds regression checks on
+  both adapters to verify that rejected PATCH requests leave stored attributes
+  and relationships unchanged.
+- Structurally invalid request bodies may return 422 on FastAPI and 400 on
+  Flask. In legacy mode, handling of unknown sort fields and
   the trailing slash on creation links can differ between adapters.

@@ -16,7 +16,7 @@ Start with the records people need to navigate, the operations they need to perf
 | Adapter | Registration | Default documentation |
 | --- | --- | --- |
 | [Flask](https://github.com/thomaxxl/safrs/wiki/API-Creation) | Construct `SafrsApi` and call `api.expose_object(Model)` inside the application context | `<prefix>/swagger.json` and UI at `<prefix>/` |
-| [FastAPI](https://github.com/thomaxxl/safrs/wiki/Quickstart-FastAPI) (experimental) | Use `SafrsFastAPI` from `safrs.fastapi` with a synchronous `session_factory`, then `api.expose_object(Model)` | `/openapi.json`, `/swagger.json` alias, `/docs` and `/redoc` |
+| [FastAPI](https://github.com/thomaxxl/safrs/wiki/Quickstart-FastAPI) | Use `SafrsFastAPI` from `safrs.fastapi` with a synchronous `session_factory`, then `api.expose_object(Model)` | `/openapi.json`, `/swagger.json` alias, `/docs` and `/redoc` |
 
 Neither adapter requires or serves `/jsonapi.json` by default. Some applications add their own discovery document.
 
