@@ -78,6 +78,13 @@ def jsonapi_sort(object_query: Any, safrs_object: Any) -> Any:
     if max_sort_terms > 0 and len(sort_terms) > max_sort_terms:
         raise ValidationError(f"Too many sort terms (maximum {max_sort_terms})")
 
+    if isinstance(object_query, (list, sqlalchemy.orm.collections.InstrumentedList)):
+        # A query accumulates ORDER BY terms in order, so the first sort
+        # term stays primary. A list is sorted one term at a time and
+        # Python's sort is stable, so the terms must run last-to-first for
+        # the first term to end up primary (as in the FastAPI list path).
+        sort_terms = list(reversed(sort_terms))
+
     for sort_attr in sort_terms:
         reverse = sort_attr.startswith("-")
         if reverse:
