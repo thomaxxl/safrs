@@ -4,13 +4,14 @@ from types import SimpleNamespace
 from typing import Any
 
 from flask import Flask
+import sqlalchemy
 import pytest
 
 from safrs import jsonapi_filters
 from safrs.errors import ValidationError
 from safrs.jsonapi_context import JsonApiContext, reset_jsonapi_context, set_jsonapi_context
 from safrs.filtering import jsonapi_filter_fields
-from safrs.jsonapi_formatting import jsonapi_filter_list, jsonapi_filter_query
+from safrs.jsonapi_formatting import jsonapi_filter_list, jsonapi_filter_query, jsonapi_sort
 from safrs.request import SAFRSRequest
 
 
@@ -252,3 +253,31 @@ def test_relationship_filtering_accepts_permission_filtered_lists() -> None:
 
     assert set(jsonapi_filter_list(["raw", denied, allowed])) == {"raw", allowed}
     assert jsonapi_filter_query(_RelationshipQuery(), _Item) == [allowed]
+
+
+def test_jsonapi_sort_list_keeps_first_sort_term_primary() -> None:
+    """Multi-term sort on a materialized list: the first term is primary.
+
+    JSON:API sort fields are applied in order, so ``CustomerId,-OrderDate``
+    groups by CustomerId first and only then orders by OrderDate descending
+    within each group (matching the query and FastAPI list paths).
+    """
+
+    class _OrderModel:
+        id = sqlalchemy.Column("id", sqlalchemy.Integer, primary_key=True)
+        CustomerId = sqlalchemy.Column("CustomerId", sqlalchemy.Integer)
+        OrderDate = sqlalchemy.Column("OrderDate", sqlalchemy.String)
+        _s_jsonapi_attrs = {"id": id, "CustomerId": CustomerId, "OrderDate": OrderDate}
+        id_type = SimpleNamespace(primary_keys=["id"])
+
+    items = [
+        SimpleNamespace(id=3, CustomerId=2, OrderDate="2024-01-01"),
+        SimpleNamespace(id=1, CustomerId=1, OrderDate="2024-01-01"),
+        SimpleNamespace(id=2, CustomerId=1, OrderDate="2024-02-01"),
+        SimpleNamespace(id=4, CustomerId=2, OrderDate="2024-03-01"),
+    ]
+    app = Flask(__name__)
+    with app.test_request_context("/?sort=CustomerId,-OrderDate"):
+        sorted_items = jsonapi_sort(list(items), _OrderModel)
+
+    assert [item.id for item in sorted_items] == [2, 1, 4, 3]
